@@ -9,6 +9,8 @@ from . import __version__
 from .files import atomic_write, json_bytes
 
 
+# Plugin manifests use SemVer. Python packages use PEP 440.
+PLUGIN_VERSION = __version__.replace(".dev", "-dev.")
 CLIENT_CONFIGS = {
     "antigravity": ".gemini/config/mcp_config.json",
     "cursor": ".cursor/mcp.json",
@@ -118,6 +120,16 @@ def _skill_markdown(home: Path, *, writable: bool, artifact_directory: Path | No
     )
 
 
+def write_bundle(destination: Path, files: dict[str, bytes]):
+    """Check every generated file before writing any of them."""
+    for rel, content in files.items():
+        target = destination / rel
+        if target.exists() and target.read_bytes() != content:
+            raise ValueError(f"目标 {rel} 已有不同的配置，请使用新目录")
+    for rel, content in files.items():
+        atomic_write(destination / rel, content)
+
+
 def create_agent_plugin(
     destination: Path,
     home: Path,
@@ -130,7 +142,7 @@ def create_agent_plugin(
     manifest = {
         "name": "cloudmem",
         "displayName": "CloudMem",
-        "version": __version__,
+        "version": PLUGIN_VERSION,
         "description": (
             "Local-first, versioned memory and files across AI agents. "
             "Recall prior decisions, compare revisions, and resolve conflicts."
@@ -147,12 +159,7 @@ def create_agent_plugin(
         "mcp_config.json": json_bytes(mcp) + b"\n",
         "skills/cloudmem/SKILL.md": skill,
     }
-    for rel, content in files.items():
-        target = destination / rel
-        if target.exists() and target.read_bytes() != content:
-            raise ValueError(f"目标 {rel} 已有不同的配置，请使用新目录")
-    for rel, content in files.items():
-        atomic_write(destination / rel, content)
+    write_bundle(destination, files)
     return {
         "plugin": str(destination),
         "mcp_config": str(destination / "mcp_config.json"),

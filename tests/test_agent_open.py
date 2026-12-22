@@ -122,7 +122,8 @@ class OpenAgentAndRecallTests(unittest.TestCase):
         ro = create_agent_plugin(ro_dir, self.home)
         self.assertFalse(ro["writable"])
         manifest = json.loads((ro_dir / "plugin.json").read_bytes())
-        self.assertEqual(manifest["version"], __version__)
+        self.assertEqual(manifest["version"].replace("-dev.", ".dev"), __version__)
+        self.assertRegex(manifest["version"], r"^\d+\.\d+\.\d+(-dev\.\d+)?$")
         self.assertEqual(
             set(manifest),
             {"name", "displayName", "version", "description", "suggestedPrompts"},
@@ -147,7 +148,7 @@ class OpenAgentAndRecallTests(unittest.TestCase):
 
         mkt = create_marketplace(self.root / "chatgpt", self.home)
         chatgpt_manifest = json.loads((Path(mkt["plugin"]) / "plugin.json").read_bytes())
-        self.assertEqual(chatgpt_manifest["version"], __version__)
+        self.assertEqual(chatgpt_manifest["version"], manifest["version"])
 
 
 @unittest.skipUnless(importlib.util.find_spec("mcp"), "desktop extra is not installed")

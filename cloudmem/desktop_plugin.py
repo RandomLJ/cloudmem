@@ -1,27 +1,20 @@
 """Build a personal ChatGPT desktop marketplace for the installed CloudMem."""
 
 from pathlib import Path
-import sys
 
-from . import __version__
-from .files import atomic_write, json_bytes
+from .agent_plugin import PLUGIN_VERSION, mcp_entry, write_bundle
+from .files import json_bytes
 
 
 def create_marketplace(destination: Path, home: Path, artifact_directory: Path | None = None):
-    destination, home = destination.resolve(), home.resolve()
-    if not (home / "config.json").is_file():
-        raise ValueError("请先初始化所选的 CloudMem 资料库")
-    release = __version__
-    args = ["-m", "cloudmem", "--home", str(home), "mcp"]
-    if artifact_directory:
-        directory = artifact_directory.resolve(strict=True)
-        if not directory.is_dir():
-            raise ValueError("附件目录必须是已存在的目录")
-        args.extend(["--artifact-directory", str(directory)])
+    destination = destination.resolve()
+    mcp = mcp_entry(home, writable=True, artifact_directory=artifact_directory)
+    mcp["$schema"] = "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json"
+    mcp["mcpServers"]["cloudmem"]["type"] = "stdio"
     manifest = {
         "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
         "name": "cloudmem",
-        "version": release,
+        "version": PLUGIN_VERSION,
         "description": "Find, save, and sync a user-owned CloudMem notebook.",
         "extensions": {"com.openai": {
             "requires_local_executor": True,
@@ -32,10 +25,6 @@ def create_marketplace(destination: Path, home: Path, artifact_directory: Path |
                 "capabilities": ["Read", "Write"],
             },
         }},
-    }
-    mcp = {
-        "$schema": "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
-        "mcpServers": {"cloudmem": {"type": "stdio", "command": sys.executable, "args": args}},
     }
     marketplace = {
         "name": "cloudmem-local",
@@ -52,12 +41,5 @@ def create_marketplace(destination: Path, home: Path, artifact_directory: Path |
         "plugins/cloudmem/mcp.json": mcp,
         ".agents/plugins/marketplace.json": marketplace,
     }
-    # Never overwrite an existing marketplace or a hand-edited plugin.
-    for name, data in entries.items():
-        path = destination / name
-        contents = json_bytes(data) + b"\n"
-        if path.exists() and path.read_bytes() != contents:
-            raise ValueError(f"目标 {name} 已有不同的配置，请使用新目录")
-    for name, data in entries.items():
-        atomic_write(destination / name, json_bytes(data) + b"\n")
+    write_bundle(destination, {name: json_bytes(data) + b"\n" for name, data in entries.items()})
     return {"marketplace": str(destination), "plugin": str(destination / "plugins" / "cloudmem")}
