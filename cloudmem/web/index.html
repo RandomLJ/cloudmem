@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CloudMem · 记忆库</title>
+<link rel="stylesheet" href="style.css"><script defer src="app.js"></script>
+</head>
+<body>
+<aside>
+<div class="brand"><svg viewBox="0 0 40 38" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="3.2" aria-hidden="true"><path d="M13 29a10 10 0 1 1 3-19 11 11 0 0 1 20 7M20 29a8 8 0 1 1 8 6M12 22a5 5 0 1 1 8-6"/></svg>CloudMem</div>
+<div id="library"></div>
+<nav id="nav" aria-label="视图"></nav>
+<p class="caption">主题</p><nav id="topics" aria-label="主题"></nav>
+<footer><b id="provider"></b><div id="last"></div><button id="sync">⇅　同步资料库</button></footer>
+</aside>
+<main>
+<header><strong id="view"></strong><span id="mode"></span>
+<input type="search" id="query" placeholder="搜索标题、内容、来源、文件" aria-label="搜索">
+<button id="refresh" title="仅刷新本地列表">刷新</button><button id="add" class="primary">＋ 新建记忆</button></header>
+<div id="notice" role="status" hidden></div>
+<div class="split"><section id="feed">
+<div class="row"><h2 id="count"></h2><select id="source" aria-label="按来源筛选"></select></div>
+<div id="cards"></div></section>
+<article id="detail"></article></div>
+</main>
+<dialog id="editor"><form id="form">
+<h2 id="heading"></h2>
+<label>主题<input id="topic" required maxlength="72"></label>
+<label>标题<input id="title" required maxlength="100"></label>
+<label>确认内容<textarea rows="5" id="summary" required maxlength="440"></textarea></label>
+<small>保存为已确认的本地记录。旧版与原附件保留在历史里。点击同步后才会发布。</small>
+<div class="row"><button type="button" id="cancel">取消</button><button class="primary">确认保存</button></div>
+</form></dialog>
+<dialog id="reader"><pre></pre><button id="close">关闭</button></dialog>
+</body></html>

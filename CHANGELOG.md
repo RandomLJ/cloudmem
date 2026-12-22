@@ -1,0 +1,57 @@
+# Changelog
+
+## 0.6.0 - 2026-12-22
+
+First public release.
+
+- Install and remove a read-only MCP entry for Antigravity, Cursor or Gemini CLI. Use explicit flags for write and attachment access.
+- Preview and verify cross-provider copies with `copy-to`. Preserve published revisions, files and withdrawals while keeping the original library.
+- Generate portable skill bundles and use the running version in the desktop plugin. Mark MCP forget as destructive.
+- Browse active records with `list`, return up to three matching decisions by default and support an explicit recall limit.
+
+## 0.5.1 - 2026-12-21
+
+- Use the official generic host scope for China Mobile transfers independently of the calling agent. Keep legacy host login available with --host-scope.
+- Add explicit mobile init, push, confirm, list and pull commands for directory libraries. Verify snapshot and attachment integrity before merging.
+- Test a confirmed upload and download through a live account and repeat the local WsgiDAV acceptance suite.
+
+## 0.5.0 - 2026-12-21
+
+- Add a local dashboard with a disposable demo, text and file search, revision history, conflict resolution, downloads and sync.
+- Add idempotent setup and MCP configuration generation with a read-only default. Existing MCP launch commands remain writable.
+- Keep superseded records out of current results and support corrections after a merge. Use matching topic and title for version links.
+- Reject stale conflict resolutions if another client has added a version to the local index. Block environment override files from attachment capture.
+- Limit remote cleanup to matching archive paths. Pull-only mode no longer removes remote files.
+- Document a real DSH and Antigravity round trip. Add browser, loopback WebDAV and access boundary tests.
+
+## 0.4.0 - 2026-12-15
+
+- Surface conflicting current records in recall results with `conflict` and `conflict_count`.
+- Add explicit `supersedes` links so a correction can replace multiple conflicting current versions.
+- Expose `supersedes` in the MCP and DSH remember tools.
+- Add a real WebDAV validation guide.
+
+## 0.3.0 - 2026-12-15
+
+- Add `cloudmem forget RECORD_ID` to remove a record locally and publish a cross-device tombstone.
+- Add `cloudmem_forget` to the DSH plugin and `forget` to the MCP server.
+- Add optional `remove(key)` support to the directory, WebDAV, and command adapters for physical cleanup.
+- Add tests for cross-device withdrawal, pending-record withdrawal, adapter fallback, and version-chain behavior.
+- Prevent saving identical content after it has been forgotten.
+- Clients sharing a library must be upgraded to 0.3.0 to understand tombstone changes.
+
+## 0.2.0 - 2026-12-15
+
+- Add DSH native tools `cloudmem_recall`, `cloudmem_remember`, and `cloudmem_sync` for explicit user-requested recall, save, and synchronization.
+- Reuse an automatic decision capture when the model saves the same content in the same turn.
+- Add an explicit `cloudmem recall --refresh` CLI flag.
+- Add `cloudmem dsh-uninstall` to remove the profile entry without deleting library data.
+- Verify plugin loading, automatic recall injection, automatic archiving, and native tool registration on DSH 0.3.0-rc.2 (headless profile).
+- Verify native tool calls end to end in a real DSH desktop session against a directory-backed library.
+- Add plugin tests for native tools, attachment confinement, refresh, sync, and automatic-capture reuse.
+- Ignore local evaluation and development directories in git.
+
+## 0.1.2 - 2026-12-10
+
+- Add `cloudmem login mobile --status` and `cloudmem doctor --check-sync`.
+- Publish wheel and source packages for 0.1.2.
