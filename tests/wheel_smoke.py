@@ -23,10 +23,17 @@ def verify(wheel, work):
     def call(home, *args, data=None):
         return json.loads(run(cli, "--home", home, *args, data=data))
 
-    run(python, "-I", "-m", "pip", "install", "--no-index", str(wheel))
+    run(python, "-I", "-m", "pip", "install", "--no-index", "--no-deps", str(wheel))
     run(python, "-I", "-m", "pip", "check")
     version = wheel.name.split("-")[1]
+    print(f"CloudMem {version} wheel · {wheel.stat().st_size:,} bytes")
+    if os.getenv("GITHUB_REF", "").startswith("refs/tags/v"):
+        assert os.environ["GITHUB_REF"] == "refs/tags/v" + version, "Release tag and wheel version differ"
     assert run(cli, "--version").strip() == "CloudMem " + version
+    quick = work / "quick"
+    first = call(quick, "remember", "Friday at 8", "--title", "Schedule")
+    assert call(quick, "recall", "Schedule")["results"][0]["id"] == first["id"]
+    assert call(quick, "status")["pending"] == 1
     run(python, "-I", "-c", "from cloudmem.dashboard import WEB, ASSETS; "
         "assert all((WEB / name).is_file() for name, _ in ASSETS.values())")
     a, b = work / "source A", work / "client B"

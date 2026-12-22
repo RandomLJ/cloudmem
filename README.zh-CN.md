@@ -5,11 +5,11 @@
 [下载 v0.6.0](https://github.com/RandomLJ/cloudmem/releases/tag/v0.6.0)，或在 Python 3.10+ 虚拟环境中直接安装。
 
 ~~~sh
-python -m pip install "cloudmem[desktop,dsh] @ https://github.com/RandomLJ/cloudmem/archive/refs/tags/v0.6.0.zip"
+python -m pip install "cloudmem @ https://github.com/RandomLJ/cloudmem/archive/refs/tags/v0.6.0.zip"
 cloudmem ui --demo
 ~~~
 
-试完按 Ctrl+C 退出，运行 `cloudmem ui` 打开自己的资料库。以下命令任选一条即可配置对应客户端，默认只读，首次运行会自动建库。重启客户端，按提示启用工具。
+试完按 Ctrl+C 退出，运行 `cloudmem ui` 打开自己的资料库。命令行和界面只需要 Python 标准库。接入 MCP 时把安装命令中的 `cloudmem @` 换为 `cloudmem[desktop] @` 再运行一次。以下命令任选一条即可配置对应客户端，默认只读，首次运行会自动建库。重启客户端，按提示启用工具。
 
 ~~~sh
 cloudmem agent-install antigravity
@@ -42,8 +42,27 @@ cloudmem ui
 
 首次使用自动建立 ~/.cloudmem，已有配置会复用。页面仅在本机运行，界面语言为中文。完整启动链接可控制资料库，别分享给他人。浏览器关闭后需在终端按 Ctrl+C 停止服务。
 
+### 从当前源码快速记录（尚未发布）
+
+在源码目录执行，首次直接记录文本会自动建库。已有资料库沿用原配置。
+
+~~~sh
+python -m cloudmem remember "周五晚八点发布第一期" --topic Aurora --title "上线时间"
+python -m cloudmem recall "上线时间"
+python -m cloudmem ui
+~~~
+
+只写 `remember "内容"` 也可以。默认主题为「随记」，标题取首行前 40 字，正文最多 440 字。用 `--attach ./brief.md` 附上文件，最多五个，可重复传参。用 `recall brief.md` 或 `recall brief` 查找关联记录。命令行参数可能保留在终端历史里，私密内容建议在本地界面输入。
+
+保存的内容在本机标为已确认，等待同步。修改已有决定时加 `--replace-current` 并指定原主题和标题，只有唯一的当前确认版本才会自动关联。脚本可以继续用 `--file` 或管道传入 JSON，原有默认状态不变。
+
+- 按 `/` 聚焦搜索，用空格组合关键词，例如 `Aurora 八点`。也能直接粘贴记录 ID。处理冲突时可选用已有内容，修改后按 Ctrl 或 ⌘ 加 Enter 保存。
+- 点击「复制交接内容」可带上来源、时间和记录 ID，附件只复制文件名。「复制冲突版本」会同时列出各方内容并标注尚未裁决。
+- 「刷新」只重读本地索引。「仅拉取」会应用共享记录和删除标记，保留本地待发布队列。「同步资料库」先发布全部待处理记录和删除标记，再拉取远端变化。同步失败后检查网络和待发布数，可再次同步。
+
+### 资料库与权限
+
 - 新建与修订保存在本机。修订生成新版本，旧附件保留在旧版。新记录的主题和标题相同时，多个有效确认版本会被标为冲突。
-- 「刷新」重读本地索引。「同步资料库」发布全部待处理记录和删除标记，再拉取远端变化。同步失败后检查网络和待发布数，可再次同步。
 - 用 `cloudmem --home ./work setup --directory ./shared-work` 单独初始化工作库。再用 `cloudmem --home ./work ui` 打开。更换空间要同时更换 home 和后端存储目录。主题只用于分类。
 - `python -m pip install ".[desktop]"` 后运行 `cloudmem mcp-config` 生成只读工具配置。需要允许 Agent 写入、同步和删除时才加 `--writable`。直接运行旧的 `cloudmem mcp` 仍为可写模式。详见[接入与验证](docs/agents.md)和[数据边界](SECURITY.md)。
 

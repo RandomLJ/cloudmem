@@ -1,5 +1,25 @@
 # Changelog
 
+## Unreleased
+
+Development toward 0.7.0. The storage format is unchanged. Existing libraries need no migration.
+
+### Added
+
+- Capture text and files with `remember` directly. Existing JSON and pipe inputs keep their defaults.
+- Find records by filename or stem.
+- Search across fields, copy a handoff, edit an existing conflict option and pull without publishing in the dashboard. Show pending withdrawals separately.
+
+### Changed
+
+- Fetch single records by primary key and skip decoding published payloads during sync. Render dashboard results in batches.
+- Keep the default installation free of runtime dependencies. Install agent integrations separately as needed.
+
+### Fixed
+
+- Report conflict counts separately for each decision when multiple groups match.
+- Refuse to automatically bind an existing index to a new directory when its configuration is missing.
+
 ## 0.6.0 - 2026-12-22
 
 First public release.

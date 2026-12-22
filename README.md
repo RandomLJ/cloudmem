@@ -7,9 +7,11 @@
 [Download v0.6.0](https://github.com/RandomLJ/cloudmem/releases/tag/v0.6.0) or install directly with Python 3.10+ in a virtual environment.
 
 ```sh
-python -m pip install "cloudmem[desktop,dsh] @ https://github.com/RandomLJ/cloudmem/archive/refs/tags/v0.6.0.zip"
+python -m pip install "cloudmem @ https://github.com/RandomLJ/cloudmem/archive/refs/tags/v0.6.0.zip"
 cloudmem ui --demo
 ```
+
+The CLI and dashboard use only the Python standard library. For MCP, replace `cloudmem @` with `cloudmem[desktop] @` in the install command. For DeepSeek Harness, use `cloudmem[dsh] @`.
 
 DeepSeek Harness recorded a build number and a release window. Antigravity picked them up in a fresh session and added its own QA code. A new DeepSeek session found all three. [See the round trip](docs/validation.md) using two clients on one computer.
 
@@ -28,6 +30,18 @@ python -m cloudmem ui --demo
 No account, API key or external database is needed. The interface is currently in Chinese. Select **待处理冲突** (conflicts), choose **处理冲突** (resolve), enter the final schedule and save. Check **全部版本** (all versions) to see what changed. The temporary library disappears when you stop the server with Ctrl+C.
 
 Prefer the terminal? Run `python examples/demo.py` to simulate two clients revising one decision.
+
+## Quick capture from the current checkout (unreleased)
+
+```sh
+python -m cloudmem remember "Friday at 8 pm" --topic Aurora --title "Launch window"
+python -m cloudmem recall "Launch window"
+python -m cloudmem ui
+```
+
+Direct text capture initializes a missing library and queues a confirmed note locally. With only `remember "text"`, the topic defaults to `随记` and the title to the first 40 characters of the first line. Notes allow 440 characters. Repeat `--attach ./brief.md` for up to five files. Find a file by name or stem with `recall brief.md` or `recall brief`. Shell history may retain arguments. Use the dashboard for private text.
+
+In the dashboard, press `/` to search across fields with space-separated terms or paste a record ID. Copy a handoff with sources and IDs, including all competing versions for an unresolved decision. Pick a version to edit and save with Ctrl or Cmd + Enter. **仅拉取** applies remote changes, including withdrawals, without publishing local edits.
 
 ## Start your own library
 
