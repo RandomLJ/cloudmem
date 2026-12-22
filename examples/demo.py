@@ -22,6 +22,10 @@ def show(client, heading):
     return rows
 
 
+# Windows pipes can inherit a code page without Chinese characters.
+if not sys.stdout.isatty():
+    sys.stdout.reconfigure(encoding="utf-8")
+
 with TemporaryDirectory() as folder:
     root = Path(folder)
     for name in ("A", "B"):
