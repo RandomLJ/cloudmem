@@ -11,24 +11,34 @@
 <div id="library"></div>
 <nav id="nav" aria-label="视图"></nav>
 <p class="caption">主题</p><nav id="topics" aria-label="主题"></nav>
-<footer><b id="provider"></b><div id="last"></div><button id="sync">⇅　同步资料库</button></footer>
+<footer>
+  <b id="provider"></b><div id="last"></div>
+  <button id="pull" title="从共享存储拉取变化，不发布本地记录或删除标记">↓　仅拉取</button>
+  <button id="sync" title="先发布全部待同步变更，再拉取共享记录">⇅　同步资料库</button>
+</footer>
 </aside>
 <main>
 <header><strong id="view"></strong><span id="mode"></span>
-<input type="search" id="query" placeholder="搜索标题、内容、来源、文件" aria-label="搜索">
+<input type="search" id="query" placeholder="搜索记忆、来源、文件或 ID　/" aria-label="搜索" aria-keyshortcuts="/">
 <button id="refresh" title="仅刷新本地列表">刷新</button><button id="add" class="primary">＋ 新建记忆</button></header>
 <div id="notice" role="status" hidden></div>
 <div class="split"><section id="feed">
 <div class="row"><h2 id="count"></h2><select id="source" aria-label="按来源筛选"></select></div>
-<div id="cards"></div></section>
+<div id="queue" hidden></div>
+<div id="cards"></div>
+<button id="more" hidden>显示更多</button></section>
 <article id="detail"></article></div>
 </main>
 <dialog id="editor"><form id="form">
 <h2 id="heading"></h2>
-<label>主题<input id="topic" required maxlength="72"></label>
+<label>主题<input id="topic" required maxlength="72" list="known-topics"></label>
+<datalist id="known-topics"></datalist>
 <label>标题<input id="title" required maxlength="100"></label>
-<label>确认内容<textarea rows="5" id="summary" required maxlength="440"></textarea></label>
+<div id="choices"></div>
+<label>确认内容<textarea rows="5" id="summary" required maxlength="440" aria-keyshortcuts="Control+Enter Meta+Enter"></textarea></label>
+<div class="row"><small>Ctrl / ⌘ + Enter 保存</small><small id="length"></small></div>
 <small>保存为已确认的本地记录。旧版与原附件保留在历史里。点击同步后才会发布。</small>
+<p id="error" role="alert" hidden></p>
 <div class="row"><button type="button" id="cancel">取消</button><button class="primary">确认保存</button></div>
 </form></dialog>
 <dialog id="reader"><pre></pre><button id="close">关闭</button></dialog>
