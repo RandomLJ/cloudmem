@@ -11,8 +11,6 @@ from . import __version__
 from .core import CloudMem, wants_refresh
 from .files import atomic_write, json_bytes, read_json
 from .storage import normalize_config, load_drive, available_drives
-from .mobile_auth import mobile_login, mobile_status, require_mobile_dependencies
-from .mobile_release import cached_mobile_release, ensure_mobile_release
 
 
 def initialize(home, config):
@@ -29,6 +27,8 @@ def initialize(home, config):
 def setup_local(home, directory=None):
     if directory is None and (home / "config.json").is_file():
         return CloudMem(home)
+    if not (home / "config.json").exists() and (home / "index.db").exists():
+        raise ValueError("已有索引但缺少 config.json，请恢复原配置或使用新的 --home")
     initialize(home, {"directory": str((directory or home / "library").resolve())})
     return CloudMem(home)
 
@@ -69,12 +69,33 @@ def _read_stdin_bytes(message, timeout=0.3):
     return sys.stdin.buffer.read()
 
 
+def _read_candidate(args):
+    if args.text is not None:
+        if args.replace_current and not args.title:
+            raise ValueError("更正记录时请用 --title 指定原标题")
+        text = args.text.strip()
+        if not text:
+            raise ValueError("记忆内容不能为空")
+        title = args.title if args.title is not None else text.splitlines()[0][:40]
+        return {"topic": "随记" if args.topic is None else args.topic, "title": title,
+                "summary": text, "state": "confirmed", "source": "CLI", "files": args.attach}
+    if args.topic is not None or args.title is not None or args.attach:
+        raise ValueError("--topic、--title 和 --attach 仅用于直接输入文本，JSON 请在对象内指定字段")
+    if args.file:
+        return read_json(args.file)
+    hint = '请直接输入 remember "内容"，或使用 --file 或管道传入归档 JSON'
+    raw = _read_stdin_bytes(hint)
+    if not raw.strip():
+        raise ValueError(hint)
+    return json.loads(raw)
+
+
 def main():
     from .agent_plugin import CLIENT_CONFIGS, configure_agent
 
-    parser = argparse.ArgumentParser(description="CloudMem 个人 Wiki")
-    release = __version__
-    parser.add_argument("--version", action="version", version=f"CloudMem {release}")
+    parser = argparse.ArgumentParser(prog="cloudmem", description="CloudMem 个人记忆库",
+                                     epilog='试用 cloudmem ui --demo   ·   快速记录 cloudmem remember "内容"')
+    parser.add_argument("--version", action="version", version=f"CloudMem {__version__}")
     parser.add_argument("--home", type=Path, default=Path(os.environ.get("CLOUDMEM_HOME", Path.home() / ".cloudmem")))
     sub = parser.add_subparsers(dest="action", required=True)
     setup = sub.add_parser("setup", help="初始化独立资料库，已有配置保持不变")
@@ -84,18 +105,17 @@ def main():
     ui.add_argument("--no-browser", action="store_true")
     ui.add_argument("--demo", action="store_true", help="使用独立的临时演示库")
     mcp_config = sub.add_parser("mcp-config", help="输出 MCP stdio 客户端配置")
-    mcp_config.add_argument("--writable", action="store_true")
-    mcp_config.add_argument("--artifact-directory", type=Path)
     agent_plugin = sub.add_parser("agent-plugin", help="生成开放规范的 Agent 插件目录（MCP + SKILL.md，兼容 Antigravity 等）")
     agent_plugin.add_argument("--out", type=Path, required=True)
-    agent_plugin.add_argument("--writable", action="store_true")
-    agent_plugin.add_argument("--artifact-directory", type=Path)
+    agent_commands = [mcp_config, agent_plugin]
     for action in ("agent-install", "agent-uninstall"):
         agent = sub.add_parser(action, help="添加或移除用户级 MCP 配置")
         agent.add_argument("client", choices=CLIENT_CONFIGS)
-        agent.add_argument("--writable", action="store_true")
-        agent.add_argument("--artifact-directory", type=Path)
         agent.add_argument("--dry-run", action="store_true")
+        agent_commands.append(agent)
+    for command in agent_commands:
+        command.add_argument("--writable", action="store_true")
+        command.add_argument("--artifact-directory", type=Path)
     copy = sub.add_parser("copy-to", help="预览跨后端复制，保留原库和原配置")
     copy.add_argument("destination", type=Path, help="已初始化的新资料库 home")
     copy.add_argument("--apply", action="store_true", help="复制所有已发布版本、附件和撤回标记")
@@ -124,22 +144,24 @@ def main():
     dsh.add_argument("--artifact-directory", type=Path)
     dsh.add_argument("--out", type=Path)
     dsh_install = sub.add_parser("dsh-install", help="向 DSH profile 注册 CloudMem")
-    dsh_install.add_argument("--dsh-home", type=Path,
-                             default=Path(os.environ.get("DSH_HOME", Path.home() / ".dsh")))
-    dsh_install.add_argument("--profile", default="web")
     dsh_install.add_argument("--artifact-directory", type=Path)
     dsh_uninstall = sub.add_parser("dsh-uninstall", help="从 DSH profile 移除 CloudMem 配置")
-    dsh_uninstall.add_argument("--dsh-home", type=Path,
-                               default=Path(os.environ.get("DSH_HOME", Path.home() / ".dsh")))
-    dsh_uninstall.add_argument("--profile", default="web")
+    for command in (dsh_install, dsh_uninstall):
+        command.add_argument("--dsh-home", type=Path, default=Path(os.environ.get("DSH_HOME", Path.home() / ".dsh")))
+        command.add_argument("--profile", default="web")
     desktop = sub.add_parser("chatgpt-plugin", help="生成 ChatGPT 桌面本地插件目录")
     desktop.add_argument("--out", type=Path, required=True)
     desktop.add_argument("--artifact-directory", type=Path)
     mcp = sub.add_parser("mcp", help="通过 stdio 提供 CloudMem 工具")
     mcp.add_argument("--read-only", action="store_true")
     mcp.add_argument("--artifact-directory", type=Path)
-    remember = sub.add_parser("remember", help="接收归档 JSON")
-    remember.add_argument("--file", type=Path)
+    remember = sub.add_parser("remember", help="直接记录文本，或从文件、管道接收归档 JSON")
+    inputs = remember.add_mutually_exclusive_group()
+    inputs.add_argument("text", nargs="?", help="保存为本地已确认记录，最多 440 字")
+    inputs.add_argument("--file", type=Path, help="归档 JSON 文件")
+    remember.add_argument("--topic", help="文本的主题，默认随记")
+    remember.add_argument("--title", help="文本的标题，默认取首行前 40 字")
+    remember.add_argument("--attach", action="append", default=[], help="文本的附件路径，可重复，最多五个")
     remember.add_argument("--replace-current", action="store_true",
                           help="将明确更正关联到唯一同名的已确认决定")
     forget = sub.add_parser("forget", help="删除一条归档并发布删除标记")
@@ -147,12 +169,12 @@ def main():
     forget.add_argument("--source")
     doctor = sub.add_parser("doctor", help="检查当前资料库、本地索引和 DSH 插件文件")
     doctor.add_argument("--check-sync", action="store_true", help="只读检查共享存储的变更目录")
-    sub.add_parser("status")
+    sub.add_parser("status", help="查看记录数和待发布变更")
     listed = sub.add_parser("list", help="列出当前生效记录与主题概览")
     listed.add_argument("--topic", help="按主题筛选")
     listed.add_argument("--limit", type=int, default=20)
     listed.add_argument("--all", action="store_true", help="包含已被替换的历史版本")
-    sync = sub.add_parser("sync")
+    sync = sub.add_parser("sync", help="发布所有待同步变更并拉取共享记录")
     sync.add_argument("--max-age", type=int, default=0)
     sync.add_argument("--pull-only", action="store_true", help="只拉取共享记录，保留待上传队列")
     recall = sub.add_parser("recall", help="按关键词检索记录（未传参数时从管道读取查询词）")
@@ -162,7 +184,7 @@ def main():
     recall.add_argument("--refresh", action="store_true", help="查询前强制拉取共享记录")
     recall.add_argument("--history", action="store_true", help="带上关联的上一版")
     recall.add_argument("--limit", type=int, help="最多返回几组匹配记录（1–10，默认显式查询为 3，--auto 为 1）")
-    opened = sub.add_parser("open")
+    opened = sub.add_parser("open", help="按记录 ID 查看原文或下载附件")
     opened.add_argument("id")
     opened.add_argument("--attachment")
     opened.add_argument("--out", type=Path)
@@ -218,6 +240,8 @@ def main():
         elif args.action == "providers":
             value = available_drives()
         elif args.action == "mobile":
+            from .mobile_auth import require_mobile_dependencies
+            from .mobile_release import ensure_mobile_release
             from .mobile_sync import Mobile
 
             require_mobile_dependencies()
@@ -229,6 +253,9 @@ def main():
                 value = connector.transfer(args.operation, client, getattr(args, "library", None),
                                            getattr(args, "filename", None))
         elif args.action == "login":
+            from .mobile_auth import mobile_login, mobile_status, require_mobile_dependencies
+            from .mobile_release import cached_mobile_release, ensure_mobile_release
+
             if args.status:
                 skill_root = args.skill_root or cached_mobile_release(args.home)
                 value = mobile_status(skill_root, args.profile, host_scope=args.host_scope)
@@ -264,16 +291,13 @@ def main():
             elif args.out:
                 atomic_write(args.out, json_bytes(value) + b"\n")
                 value = {"patch": str(args.out.resolve())}
+        elif args.action == "remember":
+            candidate = _read_candidate(args)
+            client = setup_local(args.home) if args.text is not None else CloudMem(args.home)
+            value = client.queue(candidate, replace_current=args.replace_current)
         else:
             client = CloudMem(args.home)
-            if args.action == "remember":
-                if args.file:
-                    candidate = read_json(args.file)
-                else:
-                    raw = _read_stdin_bytes("请使用 --file 指定 JSON 文件，或通过管道传入归档 JSON")
-                    candidate = json.loads(raw)
-                value = client.queue(candidate, replace_current=args.replace_current)
-            elif args.action == "list":
+            if args.action == "list":
                 value = client.list_records(topic=args.topic, include_history=args.all, limit=args.limit)
             elif args.action == "sync":
                 value = client.sync(args.max_age, pull_only=args.pull_only)
@@ -282,18 +306,15 @@ def main():
                 if args.action == "doctor":
                     plugin = Path(__file__).with_name("dsh-plugin.mjs").resolve()
                     config = normalize_config(read_json(client.home / "config.json"))
-                    value.update(version=release, home=str(client.home), provider=config["provider"],
+                    value.update(version=__version__, home=str(client.home), provider=config["provider"],
                                  python=sys.executable, dsh_plugin=str(plugin), plugin_available=plugin.is_file())
                     if args.check_sync:
                         value["shared_store"] = client.inspect_shared_store()
             elif args.action == "recall":
-                if args.query is not None:
-                    query = args.query
-                else:
-                    raw = _read_stdin_bytes("未收到查询词；请直接传入查询参数，或使用 cloudmem list 查看现有记录")
-                    query = raw.decode("utf-8")
+                hint = "未收到查询词；请直接传入查询参数，或使用 cloudmem list 查看现有记录"
+                query = args.query if args.query is not None else _read_stdin_bytes(hint).decode("utf-8")
                 if not query.strip():
-                    raise ValueError("未收到查询词；请直接传入查询参数，或使用 cloudmem list 查看现有记录")
+                    raise ValueError(hint)
                 limit = args.limit if args.limit is not None else (1 if args.auto else 3)
                 value = client.lookup(
                     query, automatic=args.auto,

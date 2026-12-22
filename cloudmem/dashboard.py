@@ -1,6 +1,5 @@
 """Loopback-only UI. The startup URL carries a per-process key in its fragment."""
 
-from collections import defaultdict
 from contextlib import nullcontext
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -13,7 +12,7 @@ from urllib.parse import quote
 import webbrowser
 
 from .cli import setup_local
-from .core import CONFIRMED, ID, replaced_ids
+from .core import ID
 from .files import json_bytes, read_json
 from .storage import normalize_config
 
@@ -23,18 +22,7 @@ ASSETS = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascri
 
 
 def snapshot(client, demo=False):
-    rows = client.rows()
-    replaced = replaced_ids(note for note, _ in rows)
-    groups = defaultdict(list)
-    for note, _ in rows:
-        if note["state"] in CONFIRMED and note["id"] not in replaced:
-            groups[note["topic"], note["title"]].append(note["id"])
-    records = []
-    for note, pending in reversed(rows):
-        ids = groups[note["topic"], note["title"]]
-        records.append({**note, "pending": pending, "current": note["id"] not in replaced,
-                        "conflicts": ids if len(ids) > 1 and note["id"] in ids else [],
-                        "files": [f["name"] for f in note["files"]]})
+    records = reversed(client.indexed_notes().values())
     config = normalize_config(read_json(client.home / "config.json"))
     return {"items": sorted(records, key=lambda n: n["date"], reverse=True),
             "status": client.status(), "provider": config["provider"],

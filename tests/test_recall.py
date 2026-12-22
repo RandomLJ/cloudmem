@@ -50,6 +50,47 @@ class RecallTests(unittest.TestCase):
         attachments = self.first.recall("上次网关职责的附件", automatic=True, compact=True)
         self.assertEqual(attachments[0]["files"], ["design.svg"])
 
+    def test_exact_filename_or_stem_prioritizes_the_attachment(self):
+        path = self.root / "Brief-v10.md"
+        path.write_bytes(b"contents are not indexed")
+        saved = self.decision(self.first, "见文档", files=[str(path)])
+        self.decision(self.first, "Brief-v10", title="Brief-v10")
+        for query in ("BRIEF-v10", "brief-v10.md", "上次的 Brief-v10.md 在哪里"):
+            result = self.first.recall(query, compact=True)[0]
+            self.assertEqual(result["id"], saved["id"])
+            self.assertEqual(result["files"], [path.name])
+        for query in ("brief-v1", "mybrief-v10.md", "md", "contents"):
+            self.assertEqual(self.first.recall(query), [])
+        self.decision(self.first, "新版本无附件", previous=saved["id"])
+        self.assertFalse(any(hit["id"] == saved["id"] for hit in self.first.recall(path.name)))
+
+    def test_conflict_counts_belong_to_each_decision(self):
+        for title, count in (("入口", 2), ("出口", 3)):
+            for index in range(count):
+                self.decision(self.first, str(index), title=title)
+        hits = self.first.recall("网关职责", compact=True, limit=5)
+        self.assertEqual(len(hits), 5)
+        for hit in hits:
+            self.assertEqual(hit["conflict_count"], 2 if hit["title"] == "入口" else 3)
+
+    def test_correction_with_explicit_parent_keeps_one_link(self):
+        old = self.decision(self.first, "初版")["id"]
+        change = dict(topic="网关职责", title="网关职责", state="confirmed", summary="修订")
+        saved = self.first.queue({**change, "supersedes": [old]}, replace_current=True)
+        retry = self.first.queue({**change, "previous": old})
+        self.assertEqual(retry, {"status": "duplicate", "id": saved["id"]})
+        self.assertNotIn("supersedes", self.first.indexed_notes()[saved["id"]])
+
+    def test_open_and_idle_sync_skip_full_record_decoding(self):
+        saved = self.decision(self.first, "按 ID 打开")
+        self.first.sync()
+        with patch("cloudmem.core.json.loads", wraps=json.loads) as decode:
+            self.assertIn("按 ID 打开", self.first.open(saved["id"]))
+            self.assertEqual(decode.call_count, 1)
+            decode.reset_mock()
+            self.assertEqual(self.first.sync()["published"], 0)
+            decode.assert_not_called()
+
     def test_history_uses_explicit_relationship_and_update_is_idempotent(self):
         old = self.decision(self.first, "网关承担业务授权。")
         self.decision(self.first, "业务授权先放在网关试试。", state="draft")

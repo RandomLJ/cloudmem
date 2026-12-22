@@ -1,6 +1,6 @@
 """Local memory, index and synchronization workflow."""
 
-from collections import defaultdict
+from collections import Counter, defaultdict
 from contextlib import closing, contextmanager
 from datetime import datetime, timezone
 import hashlib
@@ -44,7 +44,50 @@ def _word_matcher(word):
     if re.fullmatch(r"[\u3400-\u9fff]+", word):
         return lambda text: word in text
     pattern = re.compile(rf"(?<![a-z0-9]){re.escape(word)}(?![a-z0-9])")
-    return lambda text: bool(pattern.search(text))
+    return lambda text: word in text and bool(pattern.search(text))
+
+
+def _matches_filename(note, query):
+    for filename in note["files"]:
+        name = filename.casefold()
+        if query in (name, Path(name).stem):
+            return True
+        if "." in name and name in query and _word_matcher(name)(query):
+            return True
+    return False
+
+
+def _rank_matches(notes, query, automatic, need_attachment):
+    text = IGNORE.sub(" ", VERSION_HISTORY.sub(" ", query.casefold()))
+    words = re.findall(r"[a-z0-9_-]{2,}|[\u3400-\u9fff]{2,}", text)
+    matchers = [_word_matcher(word) for word in words]
+    grams = {word[i:i+2] for word in words if re.fullmatch(r"[\u3400-\u9fff]+", word)
+             for i in range(len(word) - 1)}
+    matches = []
+    file_hits = set()
+    requested = query.strip().casefold()
+    for note in notes:
+        if not note["current"]:
+            continue
+        head = (note["topic"] + " " + note["title"]).casefold()
+        body = note["summary"].casefold()
+        score = sum(8 if match(head) else 3 if match(body) else 0 for match in matchers)
+        score += sum(2 if gram in head else 1 if gram in body else 0 for gram in grams)
+        # Match names as a whole so a common extension doesn't flood the results.
+        if note["files"] and _matches_filename(note, requested):
+            file_hits.add(note["id"])
+        if score or note["id"] in file_hits:
+            matches.append((score, note))
+    peak = max((score for score, _ in matches), default=0)
+    threshold = max(3 if automatic else 1, (peak + 1) // 2)
+    plausible = [row for row in matches if row[0] >= threshold or row[1]["id"] in file_hits]
+
+    def rank(row):
+        score, note = row
+        return (note["id"] in file_hits, need_attachment and bool(note["files"]),
+                note["state"] in CONFIRMED, score, note["date"], note["id"])
+
+    return [note for _, note in sorted(plausible, key=rank, reverse=True)], file_hits
 
 
 def clean(value, maximum, required=False):
@@ -65,6 +108,13 @@ def replaced_ids(notes):
             if by_id.get(parent) == by_id[n["id"]]}
 
 
+def _result(note):
+    item = {key: note[key] for key in ("id", "title", "topic", "state", "source", "date", "current", "pending")}
+    if note["conflicts"]:
+        item.update(conflict=True, conflict_count=len(note["conflicts"]))
+    return item
+
+
 def check_archive_key(key, record_id):
     parts = key_parts(key)
     if len(parts) == 4 and parts[0] == "主题":
@@ -78,6 +128,8 @@ def check_archive_key(key, record_id):
 class CloudMem:
     def __init__(self, home: Path, drive: Drive | None = None):
         self.home = home.resolve()
+        if drive is None and not (self.home / "config.json").exists():
+            raise ValueError(f"未找到 {self.home / 'config.json'}，新库请先运行 cloudmem setup 或指定 --home")
         self.home.mkdir(parents=True, exist_ok=True)
         self.drive = drive if drive is not None else load_drive(read_json(self.home / "config.json"))
         self.db = self.home / "index.db"
@@ -97,14 +149,44 @@ class CloudMem:
     def connect(self):
         return sqlite3.connect(self.db, timeout=10)
 
-    def rows(self):
+    def _rows(self, query, pending_only):
+        if pending_only:
+            query += " WHERE pending=1"
         with closing(self.connect()) as db:
-            return [(json.loads(data), bool(pending)) for data, pending in db.execute("SELECT data, pending FROM notes")]
+            return [(json.loads(data), bool(pending)) for data, pending in db.execute(query)]
 
-    def tombstone_rows(self):
+    def rows(self, *, pending_only=False):
+        return self._rows("SELECT data, pending FROM notes", pending_only)
+
+    def tombstone_rows(self, *, pending_only=False):
+        return self._rows("SELECT data, pending FROM tombstones", pending_only)
+
+    def indexed_notes(self):
+        """Build a local read view shared by recall, list and the dashboard."""
+        rows = self.rows()
+        replaced = replaced_ids(note for note, _ in rows)
+        notes = {}
+        heads = defaultdict(list)
+        for note, pending in rows:
+            key = note["id"]
+            # Each row was freshly decoded. Never write display fields back to storage.
+            note.update(current=key not in replaced, pending=pending, conflicts=[],
+                        files=[f["name"] for f in note["files"]])
+            notes[key] = note
+            if note["current"] and note["state"] in CONFIRMED:
+                heads[note["topic"], note["title"]].append(key)
+        for ids in heads.values():
+            if len(ids) > 1:
+                for key in ids:
+                    notes[key]["conflicts"] = ids
+        return notes
+
+    def _known_ids(self):
         with closing(self.connect()) as db:
-            return [(json.loads(data), bool(pending))
-                    for data, pending in db.execute("SELECT data, pending FROM tombstones")]
+            return {row[0] for row in db.execute("""
+                SELECT id FROM notes UNION ALL SELECT id FROM tombstones
+                UNION ALL SELECT target FROM tombstones
+            """)}
 
     def tombstoned_targets(self):
         with closing(self.connect()) as db:
@@ -128,7 +210,6 @@ class CloudMem:
             raise ValueError("每条记录最多关联五个被替换版本")
         if any(not isinstance(item, str) or not ID.fullmatch(item) for item in supersedes):
             raise ValueError("无效的被替换版本")
-        supersedes = sorted(set(item for item in supersedes if item != previous))
         paths = candidate.get("files", [])
         if not isinstance(paths, list) or len(paths) > 5:
             raise ValueError("每条记录最多附五个文件")
@@ -148,22 +229,8 @@ class CloudMem:
             if any(meta["name"].casefold() == name.casefold() for _, meta in attachments):
                 raise ValueError("同一条记录中的附件不能重名")
             attachments.append((path, {"name": name, "sha256": file_hash(path)}))
-        identity = {"topic": topic, "title": title, "summary": summary, "state": state,
-                    "previous": previous, "files": [meta for _, meta in attachments]}
-        if supersedes:
-            identity["supersedes"] = supersedes
         with closing(self.connect()) as db, db:
             db.execute("BEGIN IMMEDIATE")
-            # Compare the UI snapshot and write under the same SQLite lock.
-            if expected_heads is not None:
-                notes = [json.loads(row[0]) for row in db.execute("SELECT data FROM notes")]
-                replaced = replaced_ids(notes)
-                current = {n["id"]: n["state"] for n in notes if n["id"] not in replaced
-                           and n["topic"] == topic and n["title"] == title}
-                confirmed = {key for key, value in current.items() if value in CONFIRMED}
-                if (not expected_heads.issubset(current)
-                        or (expected_heads & confirmed and expected_heads != confirmed)):
-                    raise ValueError("版本已变动，请刷新后重试")
             for parent in filter(None, [previous, *supersedes]):
                 row = db.execute("SELECT data FROM notes WHERE id=?", (parent,)).fetchone()
                 if not row:
@@ -171,22 +238,29 @@ class CloudMem:
                 prior = json.loads(row[0])
                 if (prior["topic"], prior["title"]) != (topic, title):
                     raise ValueError("只能替换本库中同主题、同标题的已有记录")
-            writer = db.execute("SELECT value FROM meta WHERE name='writer'").fetchone()[0]
-            if replace_current and previous is None and state in CONFIRMED:
+            # Check the UI snapshot and resolve CLI corrections under the same write lock.
+            correct = replace_current and previous is None and state in CONFIRMED
+            if expected_heads is not None or correct:
                 notes = [json.loads(data) for (data,) in db.execute("SELECT data FROM notes")]
-                superseded = replaced_ids(notes)
-                heads = [note for note in notes
-                         if note["topic"] == topic and note["title"] == title
-                         and note["state"] in CONFIRMED and note["id"] not in superseded]
-                if len(heads) == 1:
-                    head = heads[0]
+                replaced = replaced_ids(notes)
+                current = {n["id"]: n for n in notes if n["id"] not in replaced
+                           and n["topic"] == topic and n["title"] == title}
+                confirmed = {key for key, n in current.items() if n["state"] in CONFIRMED}
+                if expected_heads is not None and (
+                        not expected_heads.issubset(current)
+                        or (expected_heads & confirmed and expected_heads != confirmed)):
+                    raise ValueError("版本已变动，请刷新后重试")
+                if correct and len(confirmed) == 1:
+                    previous, = confirmed
+                    head = current[previous]
                     if head["summary"] == summary and not attachments and not head["files"]:
-                        return {"status": "duplicate", "id": head["id"]}
-                    identity["previous"] = head["id"]
-                    if "supersedes" in identity:
-                        identity["supersedes"] = [item for item in identity["supersedes"] if item != head["id"]]
-                        if not identity["supersedes"]:
-                            del identity["supersedes"]
+                        return {"status": "duplicate", "id": previous}
+            identity = {"topic": topic, "title": title, "summary": summary, "state": state,
+                        "previous": previous, "files": [meta for _, meta in attachments]}
+            supersedes = sorted(set(supersedes) - {previous})
+            if supersedes:
+                identity["supersedes"] = supersedes
+            writer = db.execute("SELECT value FROM meta WHERE name='writer'").fetchone()[0]
             event_id = hashlib.sha256(json_bytes([writer, identity])).hexdigest()[:24]
             if db.execute("SELECT 1 FROM notes WHERE id = ?", (event_id,)).fetchone():
                 return {"status": "duplicate", "id": event_id}
@@ -334,9 +408,7 @@ class CloudMem:
             cleanup["failed"] += result["failed"]
 
         if not pull_only:
-            for note, pending in self.rows():
-                if not pending:
-                    continue
+            for note, _ in self.rows(pending_only=True):
                 event_dir = self.home / "outbox" / note["id"]
                 for index, item in enumerate(note["files"]):
                     self.drive.publish(item["key"], event_dir / f"file-{index}")
@@ -346,9 +418,7 @@ class CloudMem:
                     db.execute("UPDATE notes SET pending=0 WHERE id=?", (note["id"],))
                 shutil.rmtree(event_dir, ignore_errors=True)
                 published += 1
-            for tombstone, pending in self.tombstone_rows():
-                if not pending:
-                    continue
+            for tombstone, _ in self.tombstone_rows(pending_only=True):
                 event_dir = self.home / "outbox" / tombstone["id"]
                 change = event_dir / "change.json"
                 if not change.is_file():
@@ -360,10 +430,7 @@ class CloudMem:
                 shutil.rmtree(event_dir, ignore_errors=True)
                 published += 1
                 collect_cleanup(self.cleanup_tombstone(tombstone))
-        known = {note["id"] for note, _ in self.rows()}
-        current_tombstones = self.tombstone_rows()
-        known.update(tombstone["id"] for tombstone, _ in current_tombstones)
-        known.update(tombstone["target"] for tombstone, _ in current_tombstones)
+        known = self._known_ids()
         for event_id in self.drive.changes():
             if not isinstance(event_id, str) or not ID.fullmatch(event_id):
                 raise ValueError("无效的变更 ID")
@@ -443,88 +510,44 @@ class CloudMem:
         include_history = include_history or bool(VERSION_HISTORY.search(query))
         if automatic and not wants_recall(query):
             return []
-        text = IGNORE.sub(" ", VERSION_HISTORY.sub(" ", query.casefold()))
-        words = re.findall(r"[a-z0-9_-]{2,}|[\u3400-\u9fff]{2,}", text)
-        matchers = [_word_matcher(word) for word in words]
-        grams = {word[i:i+2] for word in words if re.fullmatch(r"[\u3400-\u9fff]+", word)
-                 for i in range(len(word) - 1)}
-        rows = self.rows()
-        superseded = replaced_ids(note for note, _ in rows)
-        matches = []
-        for note, pending in rows:
-            if note["id"] in superseded:
-                continue
-            head = (note["topic"] + " " + note["title"]).casefold()
-            body = note["summary"].casefold()
-            score = sum(8 if match(head) else 3 if match(body) else 0 for match in matchers)
-            score += sum(2 if gram in head else 1 if gram in body else 0 for gram in grams)
-            if score:
-                matches.append((score, note["state"] in CONFIRMED, note["id"] not in superseded,
-                                note["date"], note, pending))
-        if not matches:
-            return []
-        minimum = 3 if automatic else 1
-        peak = max(match[0] for match in matches)
-        plausible = [match for match in matches if match[0] >= max(minimum, (peak + 1) // 2)]
-        if not plausible:
-            return []
+        notes = self.indexed_notes()
         need_attachment = bool(ATTACHMENT_QUERY.search(query))
-        plausible.sort(key=lambda item: (item[2], need_attachment and bool(item[4]["files"]),
-                                         item[1], item[0], item[3], item[4]["id"]), reverse=True)
-        best = plausible[0]
+        ranked, file_hits = _rank_matches(notes.values(), query, automatic, need_attachment)
+        if not ranked:
+            return []
+
         selected = []
-        selected_ids = set()
-        conflict_ids = set()
-        covered_confirmed = set()
-
-        def add_candidate(candidate):
-            note = candidate[4]
+        covered = set()
+        remaining = limit
+        for note in ranked:
             key = (note["topic"], note["title"])
-            if note["id"] in selected_ids or key in covered_confirmed:
-                return False
-            selected.append(candidate)
-            selected_ids.add(note["id"])
-            if candidate[2] and note["state"] in CONFIRMED:
-                covered_confirmed.add(key)
-                heads = [(n, p) for n, p in rows
-                         if n["state"] in CONFIRMED and n["topic"] == note["topic"]
-                         and n["title"] == note["title"] and n["id"] not in superseded]
-                if len(heads) > 1:
-                    conflict_ids.update(n["id"] for n, _ in heads)
-                    for n, p in sorted(
-                            ((n, p) for n, p in heads if n["id"] != note["id"]),
-                            key=lambda item: (item[0]["date"], item[0]["id"]), reverse=True):
-                        if n["id"] not in selected_ids:
-                            selected.append((maximum, True, True, n["date"], n, p))
-                            selected_ids.add(n["id"])
-            return True
+            if key in covered:
+                continue
+            selected.append(note)
+            if note["state"] in CONFIRMED:
+                covered.add(key)
+                others = (notes[k] for k in note["conflicts"] if k != note["id"])
+                selected.extend(sorted(others, key=lambda n: (n["date"], n["id"]), reverse=True))
+            remaining -= 1
+            if not remaining:
+                break
+        best = selected[0]
+        previous = notes.get(best["previous"])
+        if (include_history and previous and not best["conflicts"] and not previous["current"]
+                and previous["state"] in CONFIRMED and previous["topic"] == best["topic"]
+                and previous["title"] == best["title"]):
+            selected.insert(1, previous)
 
-        groups = 0
-        for candidate in plausible:
-            if add_candidate(candidate):
-                groups += 1
-                if groups >= limit:
-                    break
-        if include_history and not conflict_ids and best[4].get("previous") and best[4]["previous"] not in selected_ids:
-            for note, pending in rows:
-                if (note["id"] == best[4]["previous"] and note["state"] in CONFIRMED
-                        and note["topic"] == best[4]["topic"] and note["title"] == best[4]["title"]):
-                    selected.append((minimum, True, note["id"] not in superseded, note["date"], note, pending))
-                    selected_ids.add(note["id"])
-                    break
         results = []
-        for _, _, current, _, note, pending in selected:
+        cap = 360 if len(selected) == 1 else 160 if limit == 1 else 260
+        for note in selected:
             if maximum < 90:
                 break
-            item = {key: note[key] for key in ("id", "title", "topic", "state", "source", "date", "wiki")}
-            if compact:
-                item.pop("wiki")
-            item.update(pending=pending, current=current)
-            if note["id"] in conflict_ids:
-                item["conflict"] = True
-                item["conflict_count"] = len(conflict_ids)
-            if not compact or need_attachment:
-                item["files"] = [file["name"] for file in note["files"]]
+            item = _result(note)
+            if not compact:
+                item["wiki"] = note["wiki"]
+            if not compact or need_attachment or note["id"] in file_hits:
+                item["files"] = note["files"]
             elif note["files"]:
                 item["attachment_count"] = len(note["files"])
             overhead = len(json.dumps(item, ensure_ascii=False))
@@ -536,12 +559,7 @@ class CloudMem:
                 overhead = len(json.dumps(item, ensure_ascii=False))
             if overhead + 30 > maximum:
                 continue
-            budget = maximum - overhead - 20
-            if (include_history or conflict_ids) and len(selected) > 1 and limit == 1:
-                budget = min(budget, 160)
-            elif limit > 1 and len(selected) > 1:
-                budget = min(budget, 260)
-            item["summary"] = note["summary"][:min(360, budget)]
+            item["summary"] = note["summary"][:min(cap, maximum - overhead - 20)]
             maximum -= len(json.dumps(item, ensure_ascii=False))
             results.append(item)
         return results
@@ -549,40 +567,27 @@ class CloudMem:
     def list_records(self, *, topic=None, include_history=False, limit=20):
         if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 100:
             raise ValueError("limit 应在 1–100 之间")
-        rows = self.rows()
-        superseded = replaced_ids(note for note, _ in rows)
-        groups = defaultdict(list)
-        topics = defaultdict(int)
-        for note, _ in rows:
-            if note["id"] not in superseded:
-                topics[note["topic"]] += 1
-                if note["state"] in CONFIRMED:
-                    groups[note["topic"], note["title"]].append(note["id"])
-        wanted = topic.strip().casefold() if isinstance(topic, str) and topic.strip() else None
-        matched = []
-        for note, pending in rows:
-            current = note["id"] not in superseded
-            if not include_history and not current:
-                continue
-            if wanted and note["topic"].casefold() != wanted:
-                continue
-            conflicts = groups[note["topic"], note["title"]]
-            item = {"id": note["id"], "topic": note["topic"], "title": note["title"],
-                    "state": note["state"], "source": note["source"], "date": note["date"],
-                    "current": current, "pending": pending, "summary": note["summary"][:200]}
-            if len(conflicts) > 1 and note["id"] in conflicts:
-                item["conflict"] = True
-                item["conflict_count"] = len(conflicts)
+        notes = self.indexed_notes().values()
+        topics = Counter(n["topic"] for n in notes if n["current"])
+        wanted = topic.strip().casefold() if isinstance(topic, str) else ""
+        matched = [n for n in notes if (include_history or n["current"])
+                   and (not wanted or n["topic"].casefold() == wanted)]
+        matched.sort(key=lambda n: (n["date"], n["id"]), reverse=True)
+        results = []
+        for note in matched[:limit]:
+            item = _result(note)
+            item["summary"] = note["summary"][:200]
             if note["files"]:
-                item["files"] = [file["name"] for file in note["files"]]
-            matched.append(item)
-        matched.sort(key=lambda item: (item["date"], item["id"]), reverse=True)
-        return {"total": len(matched), "topics": dict(sorted(topics.items())), "results": matched[:limit]}
+                item["files"] = note["files"]
+            results.append(item)
+        return {"total": len(matched), "topics": dict(sorted(topics.items())), "results": results}
 
     def open(self, event_id, attachment=None, target=None):
-        note, pending = next(((note, pending) for note, pending in self.rows() if note["id"] == event_id), (None, None))
-        if note is None:
+        with closing(self.connect()) as db:
+            row = db.execute("SELECT data, pending FROM notes WHERE id=?", (event_id,)).fetchone()
+        if row is None:
             raise ValueError("没有找到归档记录")
+        note, pending = json.loads(row[0]), row[1]
         if attachment is None:
             return self.markdown(note)
         item = next((file for file in note["files"] if file["name"] == attachment), None)
@@ -613,10 +618,7 @@ class CloudMem:
             shared = {key for key in self.drive.changes() if ID.fullmatch(key)}
         except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
             return {"status": "unavailable", "error_type": type(error).__name__}
-        with closing(self.connect()) as db:
-            known = {row[0] for row in db.execute("SELECT id FROM notes")}
-            known.update(row[0] for row in db.execute("SELECT id FROM tombstones"))
-            known.update(row[0] for row in db.execute("SELECT target FROM tombstones"))
+        known = self._known_ids()
         return {"status": "readable" if shared else "empty_or_missing",
                 "published_records": len(shared), "available_to_pull": len(shared - known)}
 
@@ -627,4 +629,5 @@ class CloudMem:
                 "SELECT count(*), coalesce(sum(pending), 0) FROM tombstones").fetchone()
             last_sync = db.execute("SELECT value FROM meta WHERE name='last_sync'").fetchone()
         return {"records": total, "pending": pending + pending_tombstones, "tombstones": tombstones,
+                "pending_deletions": pending_tombstones,
                 "last_sync": datetime.fromtimestamp(float(last_sync[0]), timezone.utc).isoformat() if last_sync else None}
