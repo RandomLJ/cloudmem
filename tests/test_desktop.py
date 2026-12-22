@@ -19,7 +19,7 @@ class DesktopTests(unittest.TestCase):
             plugin = Path(output["plugin"])
             config = json.loads((plugin / "mcp.json").read_bytes())["mcpServers"]["cloudmem"]
             self.assertEqual(config["type"], "stdio")
-            self.assertEqual(config["args"], ["-m", "cloudmem", "--home", str(home), "mcp"])
+            self.assertEqual(config["args"], ["-m", "cloudmem", "--home", str(home.resolve()), "mcp"])
             index = json.loads((root / ".agents/plugins/marketplace.json").read_bytes())
             self.assertEqual((root / index["plugins"][0]["source"]["path"]).resolve(), plugin)
             create_marketplace(root, home)

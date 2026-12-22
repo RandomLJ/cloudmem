@@ -1,4 +1,16 @@
-# CloudMem 0.5.1 release checks
+# CloudMem 0.6.0 release checks
+
+On 2026-12-22 the local Windows run passed 49 Python and 6 Node tests, the Chrome dashboard acceptance check, and the loopback WebDAV suite. The WebDAV test copied a library with a Unicode attachment to a directory, then into another WebDAV collection, repeated the copy and checked the file contents. Tests also cover refusals for pending entries, unrelated destinations and a damaged attachment.
+
+A clean wheel passed offline installation outside the checkout. In a separate test with the desktop dependency available, the installed CLI previewed, installed and removed Antigravity, Cursor and Gemini CLI configurations in a disposable user profile. It copied a published DSH record to a new home and retrieved the original summary. Configuration tests alone do not prove the host invoked a tool. See [hosted runs](https://github.com/RandomLJ/cloudmem/actions/workflows/tests.yml) for results by commit.
+
+## Native DSH and Antigravity MCP with a desktop protocol client
+
+The same PC hosted three disposable homes with one shared directory. DSH 0.3.0-rc.4 published a fictional Juniper dispatch containing 73194 and 21:15 UTC. Antigravity CLI 1.6.1 received only the project name, used a workspace MCP configuration for recall, remember and sync, and added QA-48291. A Python MCP client launched the server from the generated ChatGPT desktop plugin, read the receipt and published a review with CW-4892. A fresh DSH session returned the exact review, source and all three codes without seeing those values in its prompt. After pulling, each home had three records and zero pending.
+
+This verifies the desktop plugin's stdio interface. No ChatGPT account or desktop UI was used. The agents were explicitly asked to use tools. The test did not change their global configuration.
+
+## Earlier validation
 
 Local Windows checks on 2026-12-21 used Python 3.10.8 and Node 24.19.0. All data below is fictional.
 

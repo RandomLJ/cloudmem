@@ -62,7 +62,7 @@ These commands configure read-only MCP tools. Use `--dry-run` to preview. See [p
 | Client | Entry point | Coverage |
 | --- | --- | --- |
 | DeepSeek Harness | Native plugin and tools | Headless 0.3.0-rc.4 round trip |
-| Antigravity | MCP, skill bundle or CLI | CLI handoff tested |
+| Antigravity | MCP, skill bundle or CLI | CLI and workspace MCP handoffs tested |
 | Cursor and Gemini CLI | User MCP settings | Configuration tests only |
 | MCP & `SKILL.md` clients | Local stdio + portable `SKILL.md` | Read-only default or writable tools |
 | ChatGPT desktop Work | [Local plugin generator](docs/chatgpt-desktop.md) | Plugin files and local protocol tested. Account installation unverified |
