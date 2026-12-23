@@ -57,7 +57,6 @@ def update(client, data):
 
 def settings(server, data):
     from .service import runtime
-    from .tray import startup
     from .updates import supported, upgrade
 
     home = server.client.home
@@ -74,7 +73,7 @@ def settings(server, data):
     if action == "install-update":
         if not server.background or not isinstance(data.get("version"), str):
             raise ValueError("请使用后台模式并先检查版本")
-        result = upgrade(home, expected=data["version"])
+        result = upgrade(home, expected=data["version"], from_ui=True)
         if result["status"] == "updated":
             server.restart = True
             server.shutdown()
@@ -84,14 +83,11 @@ def settings(server, data):
         value = data.get("enabled")
         if not isinstance(value, bool):
             raise ValueError("设置值无效")
-        if data.get("name") == "autostart" and server.tray:
-            startup(home, value)
-        elif data.get("name") == "automatic" and supported() and server.background:
+        if data.get("name") == "automatic" and supported() and server.background:
             atomic_write(prefs, json_bytes(value))
         else:
             raise ValueError("此安装不支持该设置")
-    return {"version": __version__, "background": server.background, "tray": bool(server.tray),
-            "autostart": startup(home) if server.tray else None,
+    return {"version": __version__, "background": server.background,
             "automatic": bool(prefs and prefs.exists() and read_json(prefs) is True),
             "supported": supported() and server.background, "demo": server.demo}
 
@@ -140,8 +136,9 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError("请求格式错误")
             action = data.get("action")
             if action == "ping":
+                from .updates import installation_id
                 result = {"status": "running", "port": self.server.server_port, "version": __version__,
-                          "pid": os.getpid(), "tray": bool(self.server.tray)}
+                          "pid": os.getpid(), "installation_id": installation_id()}
             elif action in ("settings", "preferences", "stop", "check-update", "install-update"):
                 with self.server.management:
                     result = settings(self.server, data)
@@ -172,7 +169,6 @@ def make_server(client, port=0, demo=False):
     server.daemon_threads = False
     server.management = Lock()
     server.background = server.restart = False
-    server.tray = None
     server.client = client
     server.authority = "127.0.0.1:" + str(server.server_port)
     server.demo = demo
@@ -206,9 +202,7 @@ def serve(home, port, no_browser, demo, *, state=None):
             try:
                 if state:
                     from .service import publish_state
-                    from .tray import attach
                     server.background = True
-                    server.tray = attach(server, url)
                     publish_state(state, server)
                 else:
                     print("CloudMem · Ctrl+C to stop · Private URL", url, flush=True)
@@ -217,7 +211,4 @@ def serve(home, port, no_browser, demo, *, state=None):
                 server.serve_forever(poll_interval=.15)
             except KeyboardInterrupt:
                 pass
-            finally:
-                if server.tray:
-                    server.tray.stop()
         return server.restart

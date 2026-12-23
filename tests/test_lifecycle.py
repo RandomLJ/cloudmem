@@ -105,10 +105,9 @@ class Lifecycle(unittest.TestCase):
     def test_real_wheel_swap_and_failed_health_check(self):
         client = setup_local(self.home)
         client.queue(dict(topic="a", title="b", summary="original"))
-        root = self.root / "app"
+        root = self.root / "site-packages"
         (root / "cloudmem").mkdir(parents=True)
         (root / "cloudmem/old").touch()
-        (root / ".cloudmem-managed").touch()
         metadata = root / f"cloudmem-{__version__}.dist-info"
         metadata.mkdir()
         (metadata / "RECORD").write_text("../bin/cloudmem,,\n")
@@ -123,7 +122,7 @@ class Lifecycle(unittest.TestCase):
             archive.writestr(f"cloudmem-{version}.dist-info/RECORD", "")
         payload = data.getvalue()
         args = self.home, version, payload, hashlib.sha256(payload).hexdigest()
-        with patch.object(updates, "ROOT", root):
+        with patch.object(updates, "ROOT", root), patch.object(sys, "prefix", str(self.root)):
             with patch.object(updates, "_probe", side_effect=[None, ValueError("health")]):
                 with self.assertRaisesRegex(ValueError, "health"):
                     updates._install(*args)

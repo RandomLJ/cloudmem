@@ -2,22 +2,29 @@
 
 **换一个 Agent，接着上次的决定继续做。** [English](README.md)
 
-[下载 v0.6.0](https://github.com/RandomLJ/cloudmem/releases/tag/v0.6.0)，或在 Python 3.10+ 虚拟环境中直接安装。
+CloudMem 是给 Agent 用的本地记忆库。Agent 可直接在终端读写，也可以通过 MCP 接入。需要查看版本、附件或处理冲突时，再打开 Web UI。
+
+## 安装和接入
+
+[正式版 v0.6.0](https://github.com/RandomLJ/cloudmem/releases/tag/v0.6.0) 使用 `[desktop]` 安装 MCP 依赖。下文介绍 **main 开发版** 的新命令。使用 Python 3.10+，在独立虚拟环境中执行。
 
 ~~~sh
-python -m pip install "cloudmem @ https://github.com/RandomLJ/cloudmem/archive/refs/tags/v0.6.0.zip"
-cloudmem ui --demo
+python -m pip install "cloudmem @ https://github.com/RandomLJ/cloudmem/archive/refs/heads/main.zip"
+cloudmem setup
+cloudmem doctor
 ~~~
 
-试完按 Ctrl+C 退出，运行 `cloudmem ui` 打开自己的资料库。命令行和界面只需要 Python 标准库。接入 MCP 时把安装命令中的 `cloudmem @` 换为 `cloudmem[desktop] @` 再运行一次。以下命令任选一条即可配置对应客户端，默认只读，首次运行会自动建库。重启客户端，按提示启用工具。
+CLI 和 Web UI 只依赖 Python 标准库。Agent 有终端权限时，直接调用 `cloudmem` 即可。需要 Skill 时，用 `cloudmem agent-plugin --cli-only --out .agents/skills/cloudmem` 在指定目录生成 `SKILL.md`，不需要 MCP。
+
+**接入 MCP** 时，将上述安装命令中的 `cloudmem @` 改为 `cloudmem[mcp] @`。以下以 Cursor 为例，可以把 `cursor` 换成 `antigravity` 或 `gemini`，也可以指定多个客户端。
 
 ~~~sh
-cloudmem agent-install antigravity
+cloudmem agent-install cursor --dry-run
 cloudmem agent-install cursor
-cloudmem agent-install gemini
+cloudmem agent-status cursor --verify
 ~~~
 
-加 `--dry-run` 预览。可写模式需明确加 `--writable`，这会同时开放保存、同步与删除。用相同参数将 `agent-install` 换为 `agent-uninstall` 即可卸载。详见[接入说明](docs/agents.md)和[换盘与回退](docs/migration.md)。
+默认只读。加 `--writable` 会开放保存、同步与删除。验证命令检查所选配置并用当前 Python 启动只读 MCP 服务，重启客户端后再确认工具可用。移除时用原参数执行 `agent-uninstall`。详见[接入说明](docs/agents.md)和[换盘与回退](docs/migration.md)。
 
 一个 Agent 定下发布窗口，另一个拿到编号、时间和出处后写回验收结果。两边都改了同一条决定？你能在浏览器里对照版本、确认最终内容，再同步给其他客户端。
 
@@ -35,25 +42,20 @@ python -m cloudmem ui --demo
 
 ## 使用自己的资料库
 
+首次使用默认建立 `~/.cloudmem`，已有配置会复用。使用自定义库时，在子命令前加 `--home <资料库路径>`。
+
+### 按需打开 Web UI 和升级
+
 ~~~sh
-python -m pip install .
 cloudmem ui
-~~~
-
-首次使用自动建立 ~/.cloudmem，已有配置会复用。页面仅在本机运行，界面语言为中文。完整启动链接可控制资料库，别分享给他人。0.6.0 需要保持终端打开。
-
-### 后台运行和更新（当前源码，尚未发布）
-
-运行 `cloudmem ui` 会启动后台服务并打开浏览器。关闭终端后可继续使用，再运行一次会打开同一资料库。使用「设置与更新」管理服务、查看发布说明、选择自动更新。Windows 桌面安装包自带 Python 和托盘，登录启动默认关闭。独立虚拟环境可安装 `.[tray]`。
-
-~~~sh
 cloudmem ui --status
 cloudmem ui --stop
 cloudmem update --check
-cloudmem update
 ~~~
 
-演示库和 `cloudmem ui --foreground` 保持前台运行。桌面安装和独立虚拟环境支持自更新。源码和系统 Python 仅检查。0.6.0 首次升级需手动安装新版，沿用原来的 home。详见[升级、备份与恢复](docs/upgrading.md)。
+`cloudmem ui` 会启动后台服务并打开浏览器。关闭终端后可继续使用，再运行一次会重新打开同一个服务。仅在本机访问，完整链接可以控制资料库，请勿分享。演示库和 `cloudmem ui --foreground` 保持前台运行。0.6.0 只有前台模式。
+
+在独立虚拟环境中运行 `cloudmem update` 安装最新正式版。Agent 可以先检查版本，再执行 `cloudmem update --to X.Y.Z` 限定本次批准的版本。系统 Python 和源码环境仅检查。0.6.0 第一次升级需手动安装新版，沿用原 home。详见[升级、备份与恢复](docs/upgrading.md)。
 
 ### 从当前源码快速记录（尚未发布）
 
@@ -77,7 +79,7 @@ python -m cloudmem ui
 
 - 新建与修订保存在本机。修订生成新版本，旧附件保留在旧版。新记录的主题和标题相同时，多个有效确认版本会被标为冲突。
 - 用 `cloudmem --home ./work setup --directory ./shared-work` 单独初始化工作库。再用 `cloudmem --home ./work ui` 打开。更换空间要同时更换 home 和后端存储目录。主题只用于分类。
-- `python -m pip install ".[desktop]"` 后运行 `cloudmem mcp-config` 生成只读工具配置。需要允许 Agent 写入、同步和删除时才加 `--writable`。直接运行旧的 `cloudmem mcp` 仍为可写模式。详见[接入与验证](docs/agents.md)和[数据边界](SECURITY.md)。
+- `python -m pip install ".[mcp]"` 后运行 `cloudmem mcp-config` 生成只读工具配置。需要允许 Agent 写入、同步和删除时才加 `--writable`。直接运行旧的 `cloudmem mcp` 仍为可写模式。详见[接入与验证](docs/agents.md)和[数据边界](SECURITY.md)。
 
 ## Agent 与存储
 
@@ -117,7 +119,7 @@ flowchart TB
 
 ### ChatGPT 桌面 Work
 
-在源码目录运行 `python -m pip install ".[desktop]"`。初始化资料库后，运行 `cloudmem chatgpt-plugin --out ./cloudmem-desktop`，将生成的 Marketplace 添加到桌面并安装 CloudMem。DSH 已使用独立配置时，生成插件也应选择同一个 `--home`。[完整安装与共用步骤](docs/chatgpt-desktop.md)
+在源码目录运行 `python -m pip install ".[mcp]"`。初始化资料库后，运行 `cloudmem chatgpt-plugin --out ./cloudmem-desktop`，将生成的 Marketplace 添加到桌面并安装 CloudMem。DSH 已使用独立配置时，生成插件也应选择同一个 `--home`。[完整安装与共用步骤](docs/chatgpt-desktop.md)
 
 ### DeepSeek Harness（DSH）
 

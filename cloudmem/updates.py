@@ -32,12 +32,26 @@ def _fetch(url, limit):
     return data
 
 
+def installation():
+    # Only a wheel inside this interpreter's own virtual environment can self-update.
+    prefix = Path(sys.prefix).resolve()
+    if ROOT.name != "site-packages" or not (ROOT / f"cloudmem-{__version__}.dist-info/RECORD").is_file():
+        return "source"
+    if sys.prefix == sys.base_prefix or not ROOT.is_relative_to(prefix):
+        return "system"
+    if (prefix / "pipx_metadata.json").is_file():
+        return "pipx"
+    if (prefix / "uv-receipt.toml").is_file():
+        return "uv"
+    return "virtualenv"
+
+
 def supported():
-    # Never mutate source checkouts, editable installs or system Python.
-    venv = (sys.prefix != sys.base_prefix and ROOT.name == "site-packages"
-            and ROOT.is_relative_to(Path(sys.prefix).resolve()))
-    managed = (ROOT / ".cloudmem-managed").is_file()
-    return (venv or managed) and (ROOT / f"cloudmem-{__version__}.dist-info" / "RECORD").is_file()
+    return installation() == "virtualenv"
+
+
+def installation_id():
+    return sha256(f"{ROOT}:{sys.executable}".encode()).hexdigest()[:24]
 
 
 def _release():
@@ -60,7 +74,9 @@ def _release():
               "status": "available" if newer or (version == current and ".dev" in __version__) else "current",
               "notes": (data.get("body") or "")[:3000],
               "link": f"https://github.com/{REPO}/releases/tag/{tag}"}
-    return result, f"https://github.com/{REPO}/releases/download/{tag}/{filename}", digest[7:]
+    url = f"https://github.com/{REPO}/releases/download/{tag}/{filename}"
+    result.update(installation=installation(), sha256=digest[7:])
+    return result, url, digest[7:]
 
 
 def _probe(root, version, scratch):
@@ -149,22 +165,39 @@ def _install(home, version, payload, digest):
         return str(saved) if saved else None
 
 
-def upgrade(home, *, check=False, expected=None):
+def upgrade(home, *, check=False, expected=None, from_ui=False):
+    if expected is not None and not VERSION.fullmatch(expected):
+        raise ValueError("目标版本应为 X.Y.Z")
     info, url, digest = _release()
-    if check or info["status"] == "current":
-        return info
     if expected is not None and info["latest"] != expected:
         raise ValueError("可用版本已变更，请重新检查")
+    if info["status"] == "current":
+        return info
+    version = info["latest"]
+    if check:
+        commands = {
+            "virtualenv": [sys.executable, "-m", "cloudmem", "--home", str(home), "update", "--to", version],
+            "pipx": ["pipx", "upgrade", "cloudmem"],
+            "uv": ["uv", "tool", "upgrade", "cloudmem"],
+            "system": [sys.executable, "-m", "pip", "install", "--upgrade", url + "#sha256=" + digest],
+        }
+        info["next_argv"] = commands.get(info["installation"])
+        if info["installation"] == "source":
+            info["source_root"] = str(ROOT)
+        return info
     if not info["supported"]:
-        raise ValueError("仅桌面安装包或独立虚拟环境支持自更新，请通过原安装方式更新")
-    if expected is None:
+        raise ValueError("仅独立虚拟环境支持原地更新。请运行 cloudmem update --check 查看安装方式，源码请在仓库内更新")
+    if not from_ui:
         from .service import contact, runtime
 
         path = runtime(home)
-        if contact(path):
-            result = contact(path, "install-update", timeout=120, version=info["latest"])
+        running = contact(path)
+        if running:
+            if running.get("installation_id") != installation_id():
+                raise ValueError("后台服务来自其他安装，请先运行 cloudmem ui --stop 再更新")
+            result = contact(path, "install-update", timeout=120, version=version)
             if result is None:
-                raise ValueError("请在正在运行的界面中检查更新，或先停止服务")
+                raise ValueError("后台更新未完成，请检查版本，必要时先停止服务再重试")
             return result
     payload = _fetch(url, 8 * 1024 * 1024)
     saved = _install(home, info["latest"], payload, digest)

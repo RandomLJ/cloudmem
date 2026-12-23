@@ -1,28 +1,37 @@
-# Desktop and upgrades · 桌面版与升级
+# CLI 安装与升级 · Installation and upgrades
 
-These instructions cover the 0.7 development branch. The public 0.6.0 release runs its UI in the foreground and has no self-updater.
+以下命令适用于 0.7 开发版。0.6.0 首次升级需手动安装。
 
-## 从 0.6.0 第一次升级
+## 选择安装方式
 
-1. 运行 `cloudmem doctor`，确认版本、Python 路径、资料库路径和待同步数量。自定义库要沿用原有的 `--home` 绝对路径。先停用正在写入的客户端，旧版终端按 Ctrl+C 退出。无需为了升级发布待同步内容。
-2. 使用新版 Windows MSI 安装本地界面，或在原虚拟环境内运行 `python -m pip install --upgrade ./下载的文件.whl`，把文件名换成实际路径。需要延续现有 Agent 接入时，使用原虚拟环境、相同的可选依赖和相同的库路径。安装包和原来的 Python 是两个独立环境。
-3. 桌面快捷方式默认打开 `~/.cloudmem` 或环境变量 `CLOUDMEM_HOME` 指定的库。已有独立工作库请在原命令中保留 `--home`。不要把资料库放进软件安装目录。若资料库看似空白，先核对路径，不要重新绑定存储。
-4. 打开原库，核对历史、附件和待同步数量，重启 Agent。升级不会改写 Agent 配置。Python 路径变更时请重新接入。第一次升级会为旧索引创建备份并增加索引，不修改共享文件格式。
+- 只使用终端或 Web UI 时，Python 3.10+ 即可。在独立虚拟环境、源码目录内执行 `python -m pip install .`。
+- 需要 MCP 时，执行 `python -m pip install ".[mcp]"`。旧的 `[desktop]` 仅作为 MCP 依赖别名保留。DSH 原生插件使用 `.[dsh]`。
+- 安装后可先运行 `cloudmem doctor`，它会显示当前解释器、安装类型、MCP 依赖及所选 home。尚未建库时会返回 `uninitialized` 和下一步命令。通过 `cloudmem setup` 初始化，已有配置会沿用。
+- 如需使用单独的工作库，在所有子命令前使用同一 `--home` 绝对路径。不要把资料库放进软件安装目录。若看似空白，先核对路径，不要重新绑定存储。
 
-## 日常使用
+## 从 0.6.0 升级
 
-| 操作 | 入口 |
-| --- | --- |
-| 打开或重新打开 | Windows 桌面或开始菜单的 CloudMem、系统托盘、`cloudmem ui` |
-| 管理本机服务 | 设置与更新、`cloudmem ui --status`、`cloudmem ui --stop` |
-| 检查并安装 | 设置与更新 → 检查更新 → 更新并重新启动，或 `cloudmem update` |
-| 只检查 | `cloudmem update --check` |
-| 登录 Windows 后自动启动 | 带托盘的桌面安装或独立虚拟环境在设置中开启。卸载前关闭此选项并退出服务 |
-| 在终端运行 | `cloudmem ui --foreground` 或 `cloudmem ui --demo`，Ctrl+C 退出 |
+1. 在原环境运行 `cloudmem doctor`，记录 Python、home 和待同步数量。暂停写入并按 Ctrl+C 停止旧的前台服务，无需为了升级发布待同步内容。
+2. 在原环境执行 `python -m pip install --upgrade ./下载的文件.whl`，用实际文件名替换示例。也可以在新版源码目录中运行 `python -m pip install --upgrade ".[mcp]"`。保留原有可选依赖。
+3. 核对 `cloudmem --version`、`cloudmem doctor`、历史、附件和待同步数量。首次升级旧索引会先备份再增加索引，共享记录格式不变。
+4. MCP 用户运行 `cloudmem agent-status --verify`，重新启动客户端。升级不会改写原有接入配置。更换解释器或资料库路径时需要重新接入。
 
-Windows 的 MSI 是当前用户安装，包含运行界面所需的 Python 和托盘依赖。macOS 的开发构建需将应用拖到本地可写的 Applications 目录后运行。桌面构建面向本地资料库管理，MCP、DSH 配置工具和移动云盘的可选依赖仍按接入文档安装到 Agent 使用的 Python 环境。Windows 虚拟环境可安装 `.[tray]` 增加托盘。其他平台使用网页里的停止按钮。
+## 后续更新
 
-默认不自动检查版本，不注册登录启动。开启自动更新后，每次启动新的后台服务时，CloudMem 会尝试从 GitHub 安装最新正式版。离线时继续使用原版本。手动更新前暂停使用同一安装的其他资料库和 Agent，更新后重新打开它们。仅更新当前安装的 CloudMem 核心。Python、系统依赖和桌面运行时的更新仍需安装相应软件包。源码、可编辑安装和系统 Python 只支持检查。运行 `cloudmem --version` 查看实际版本。
+~~~sh
+cloudmem update --check
+cloudmem update
+~~~
+
+检查只读取 GitHub 正式版信息。独立虚拟环境支持原地更新。Agent 可从检查结果读取 `latest` 和 `sha256`，取得用户授权后运行 `cloudmem update --to X.Y.Z`，其中版本号必须与检查过的最新正式版相同。版本发生变化会停止，不支持借此降级。
+
+有新版本时，检查结果中的 `next_argv` 给出适用的升级命令。pipx、uv tool 及系统 Python 由各自的安装工具管理。如果最初使用固定版本的 URL，请在原工具中更新该 URL。源码和可编辑安装需更新原仓库，CloudMem 不会替换工作区。升级前暂停使用同一安装的其他库和 Agent，更新完成后重启这些客户端。
+
+## 按需打开 Web UI
+
+`cloudmem ui` 打开或复用当前 home 的后台服务。关闭浏览器或终端不影响服务运行。使用 `cloudmem ui --status` 查看，`cloudmem ui --stop` 停止。`--no-browser` 会输出带密钥的私密链接。`--foreground` 和 `--demo` 保持前台运行。
+
+默认不自动检查版本。独立虚拟环境可以在设置中选择在新后台服务启动时自动检查和更新，网络不可用时继续使用本地版本。普通记忆读写不会触发更新。手动更新时若后台服务来自另一套安装，先停止它，再用目标环境执行更新。
 
 ## 备份与恢复
 
@@ -34,6 +43,6 @@ Windows 的 MSI 是当前用户安装，包含运行界面所需的 Python 和�
 
 ## Operating notes
 
-Keep the same Python environment for existing agent integrations. On 0.6.0 first upgrade manually with the new wheel or desktop installer. For later versions use **设置与更新** or `cloudmem update`. Use `--check` to inspect the release without installing it. Close writers first. Start and stop the background dashboard with `cloudmem ui` and `cloudmem ui --stop`. Foreground and demo sessions still use Ctrl+C.
+Use the same interpreter and home for all integrations. In a dedicated virtual environment use `cloudmem update --check` and review the release. Use `cloudmem update --to X.Y.Z` to guard against a release change between review and installation. On 0.6.0 first install a newer wheel manually. Keep package-manager installations and editable checkouts under their original tools.
 
-Updates trust the project's GitHub release metadata and compare the wheel against its SHA-256 digest. There is no separate publisher signature. The updater handles the pure Python application in a desktop install or a virtual environment. Keep the runtime and extras up to date separately. Backups under the selected home's `backups` folder contain plaintext local state and the outbox. Back up shared storage separately. For recovery, pause writers, preserve the current home, copy a backup to an empty home and verify it offline before syncing.
+CloudMem trusts the project's GitHub release metadata and compares the wheel against the SHA-256 digest from that source. There is no separate publisher signature. Local backups include plaintext configuration, index and pending files. Back up shared storage separately. For recovery, pause writers, preserve the current home, copy a backup to an empty home and verify it offline before syncing.

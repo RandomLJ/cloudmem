@@ -17,7 +17,8 @@ Issues = "https://github.com/RandomLJ/cloudmem/issues"
 Documentation = "https://github.com/RandomLJ/cloudmem/blob/main/docs/agents.md"
 
 [project.optional-dependencies]
-tray = ["pystray==0.19.5; sys_platform == 'win32'", "Pillow>=11; sys_platform == 'win32'"]
+mcp = ["mcp>=1.26,<2"]
+# Compatibility with the original MCP extra.
 desktop = ["mcp>=1.26,<2"]
 dsh = ["PyYAML>=6,<7"]
 mobile = ["requests>=2.31,<3", "pycryptodome>=3.20,<4", "keyring>=25,<26"]

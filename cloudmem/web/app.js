@@ -1,8 +1,7 @@
 'use strict';
 
 const $ = id => document.getElementById(id);
-const [token, panel] = location.hash.slice(1).split(':');
-const key = token || sessionStorage.getItem('key');
+const key = location.hash.slice(1) || sessionStorage.getItem('key');
 if (key) sessionStorage.setItem('key', key);
 history.replaceState(null, '', '/');
 
@@ -49,7 +48,7 @@ async function api(action, data = {}) {
     headers: {'X-CloudMem': key, 'Content-Type': 'application/json'},
     body: JSON.stringify({...data, action}),
   });
-  if (r.status === 403) throw Error('请从 CloudMem 重新打开资料库。');
+  if (r.status === 403) throw Error('请运行 cloudmem ui 重新打开资料库。');
   if (!r.ok) throw Error((await r.json()).error);
   return action === 'download' ? r.blob() : r.json();
 }
@@ -345,22 +344,20 @@ async function preferences() {
   $('check').disabled = settings.demo;
   $('stop').hidden = !settings.background;
   $('service').textContent = settings.background ?
-    '关闭终端或浏览器后仍会运行。' + (settings.tray ? '可从系统托盘重新打开。' : '运行 cloudmem ui 可重新打开。') :
+    '关闭终端或浏览器后仍会运行。运行 cloudmem ui 可重新打开。' :
     '前台运行中。在终端按 Ctrl+C 退出。';
-  for (const name of ['autostart', 'automatic']) {
-    const box = $(name);
-    box.parentElement.hidden = name === 'autostart' ? settings.autostart === null : !settings.supported;
-    box.checked = !!settings[name];
-    box.onchange = () => run(async () => {
-      try {
-        await api('preferences', {name, enabled: box.checked});
-        message('已保存');
-      } catch (error) {
-        box.checked = !box.checked;
-        throw error;
-      }
-    });
-  }
+  const box = $('automatic');
+  box.parentElement.hidden = !settings.supported;
+  box.checked = settings.automatic;
+  box.onchange = () => run(async () => {
+    try {
+      await api('preferences', {name: 'automatic', enabled: box.checked});
+      message('已保存');
+    } catch (error) {
+      box.checked = !box.checked;
+      throw error;
+    }
+  });
   message(settings.demo ? '演示库不检查更新。' : settings.supported ?
     '更新前自动备份本库索引、配置和待同步文件。' : '可检查 GitHub 正式版。请通过原安装方式升级。');
   $('check').onclick = () => run(async () => {
@@ -377,7 +374,7 @@ async function preferences() {
       if (!confirm('更新到 ' + release.latest + ' 并重启？请先暂停其他资料库和 Agent 的写入。')) return;
       message('正在校验安装包、备份资料库并更新…');
       const result = await api('install-update', {version: release.latest});
-      message(result.status === 'updated' ? '更新完成。请关闭此页，从 CloudMem 重新进入。' : '已经是最新版本。');
+      message(result.status === 'updated' ? '更新完成。请关闭此页，运行 cloudmem ui 重新进入。' : '已经是最新版本。');
     });
   });
 }
@@ -391,7 +388,4 @@ $('stop').onclick = () => run(async () => {
   $('preferences').close();
   document.body.replaceChildren(element('p', '后台服务已停止。可关闭此页，需要时重新打开 CloudMem。', 'empty'));
 });
-run(async () => {
-  await load();
-  if (panel === 'settings') await preferences();
-});
+run(load);

@@ -3,7 +3,7 @@
 Use Python 3.10+ and Node.js 22 or later. Start in a fresh virtual environment in the checkout.
 
 ```sh
-python -m pip install -e ".[desktop,dsh]"
+python -m pip install -e ".[mcp,dsh]"
 python -m unittest discover -s tests -v
 node --test tests/dsh-plugin.test.mjs
 python examples/demo.py
@@ -24,7 +24,7 @@ Provide a failing example, expected behavior, OS, Python version, client version
 
 Run `python tests/wheel_smoke.py --previous` for the upgrade and downgrade check. This uses the pinned 0.6.0 wheel in dist or downloads it from the GitHub release and verifies its hash. Update the fixture and assertions as the compatibility baseline advances.
 
-After building the wheel, use x64 Python 3.10–3.12 with Pillow on Windows to run `python packaging/windows.py`. The build pins the [embeddable Python runtime](https://www.python.org/downloads/release/python-31411/) by SHA-256. For macOS, install uv and run `python packaging/macos.py`. The desktop CI job produces unsigned test artifacts only. Test installation, upgrades, startup and uninstall on a clean OS before distributing a signed desktop release.
+Test agent configuration against a disposable OS profile. Use `cloudmem agent-status --verify` to exercise the read-only stdio handshake. Verify CLI-only installation without MCP and keep local runtime files, agent configs and library data out of distributions.
 
 ## Managing changes and releases
 

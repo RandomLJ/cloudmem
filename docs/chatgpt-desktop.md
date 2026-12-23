@@ -7,7 +7,7 @@ CloudMem 的本地插件面向新版 ChatGPT 桌面版的 **Work 本地任务**�
 在源码目录执行：
 
 ~~~powershell
-python -m pip install ".[desktop]"
+python -m pip install ".[mcp]"
 cloudmem chatgpt-plugin --out .\cloudmem-desktop
 ~~~
 

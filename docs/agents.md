@@ -1,8 +1,14 @@
 # Agent handoff
 
+## Choose an interface
+
+For agents with a terminal, install the package with `python -m pip install .` from a checkout in an activated virtual environment. Use `cloudmem setup` once and `cloudmem doctor` to check the home, interpreter, installation type and optional MCP dependency. No running Web UI is required.
+
+Generate a CLI-only skill with `cloudmem agent-plugin --cli-only --out .agents/skills/cloudmem`. Choose a skill directory that the host loads. This writes only `SKILL.md`, with absolute paths for the current machine. Regenerate it after changing interpreters or moving libraries. Its default read-only instructions are guidance for the agent. Shell permissions are enforced by the host.
+
 ## Install a user-level MCP server
 
-With the desktop extra installed, choose a client. The command adds one server to the user's JSON file. These paths follow the [Antigravity](https://antigravity.google/docs/settings/), [Cursor](https://cursor.com/guides/coding-agent-mcp) and [Gemini CLI](https://geminicli.com/docs/tools/mcp-server/) configuration guides.
+Install `python -m pip install ".[mcp]"` from a checkout. The older `desktop` extra is an alias for MCP. These paths follow the [Antigravity](https://antigravity.google/docs/settings/), [Cursor](https://cursor.com/guides/coding-agent-mcp) and [Gemini CLI](https://geminicli.com/docs/tools/mcp-server/) configuration guides.
 
 | Client | Run once | Configuration |
 | --- | --- | --- |
@@ -10,13 +16,24 @@ With the desktop extra installed, choose a client. The command adds one server t
 | Cursor | `cloudmem agent-install cursor` | `~/.cursor/mcp.json` |
 | Gemini CLI | `cloudmem agent-install gemini` | `~/.gemini/settings.json` |
 
+You can pass several client names in one command. All targets are checked for conflicts before writing. A later I/O failure can leave some clients configured. Rerun the same command after resolving the error.
+
+~~~sh
+cloudmem agent-install cursor gemini --dry-run
+cloudmem agent-install cursor gemini
+cloudmem agent-status
+cloudmem agent-status cursor --verify
+~~~
+
+A preview works without MCP and reports the dependency command if missing. Status checks configuration without executing client-provided commands. Verification starts a fresh read-only stdio server with the current interpreter and checks its tool list. With a named client the configured Python and library must also match. A successful probe does not demonstrate that the host loaded the tools. Restart it and confirm inside the client.
+
 Close the client before editing settings. Back up custom settings privately. The installer reformats strict JSON, preserves other keys and refuses ambiguous or conflicting entries. Use `--dry-run` to preview the target. On first install the default library is created if needed. Reopen the client, approve the server if prompted, and check for `recall` and `read_record`. Installation does not enable automatic recall or conversation recording.
 
 Use `cloudmem agent-uninstall cursor` to remove a matching entry. To change libraries or permissions, uninstall with the original Python, home and flags, then reinstall. For example, `cloudmem --home ./work agent-install cursor --writable` grants save, sync **and deletion**. File access also requires `--artifact-directory` with an existing directory. User-level settings apply to all workspaces. For project-specific use, copy just the output of `mcp-config` into private project settings. Keep absolute paths out of Git.
 
 For [ChatGPT desktop Work](chatgpt-desktop.md), generate a local marketplace and approve it in the host. For DSH use `cloudmem setup` followed by `cloudmem dsh-install --profile desktop` if your profile is named desktop. DSH can publish automatically. Use a disposable home for the walkthrough below.
 
-Use a fresh directory outside the repository for this walkthrough. Install CloudMem from the source root first with `python -m pip install ".[desktop,dsh]"`. Make the same Python available to each client.
+Use a fresh directory outside the repository for this walkthrough. Install CloudMem from the source root first with `python -m pip install ".[mcp,dsh]"`. Make the same Python available to each client.
 
 ## Two independent indexes
 

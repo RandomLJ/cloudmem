@@ -96,11 +96,65 @@ def _read_candidate(args):
     return json.loads(raw)
 
 
+def _configure_clients(args):
+    from .agent_plugin import CLIENT_CONFIGS, configure_agent, mcp_available
+
+    install = args.action == "agent-install"
+    available = mcp_available()
+    home = args.home.resolve()
+
+    def apply(preview):
+        results = {}
+        for name in dict.fromkeys(args.client):
+            try:
+                results[name] = configure_agent(
+                    Path.home() / CLIENT_CONFIGS[name], home, writable=args.writable,
+                    artifact_directory=args.artifact_directory, remove=not install, preview=preview)
+            except (OSError, ValueError) as error:
+                raise ValueError(f"{name} 配置失败，{error}") from error
+        return results
+
+    # Catch conflicts in any target before creating a library or changing another client.
+    results = apply(True)
+    if not args.dry_run:
+        if install:
+            if not available:
+                raise ValueError(f'MCP 依赖未安装。请在当前环境运行 "{sys.executable}" -m pip install "mcp>=1.26,<2"')
+            setup_local(home)
+        results = apply(False)
+    result = next(iter(results.values())) if len(results) == 1 else {"clients": results}
+    result.update(home=str(home), python=sys.executable, mcp_available=available)
+    if install and not available:
+        result["next_argv"] = [sys.executable, "-m", "pip", "install", "mcp>=1.26,<2"]
+    elif install and not args.dry_run:
+        selected = list(results) if len(results) == 1 else []
+        result["next_argv"] = [sys.executable, "-m", "cloudmem", "--home", str(home),
+                               "agent-status", *selected, "--verify"]
+    return result
+
+
+def _doctor(home, check_sync):
+    from .agent_plugin import mcp_available
+    from .updates import installation
+
+    home = home.resolve()
+    plugin = Path(__file__).with_name("dsh-plugin.mjs").resolve()
+    report = dict(version=__version__, home=str(home), python=sys.executable, mcp_available=mcp_available(),
+                  installation=installation(), dsh_plugin=str(plugin), plugin_available=plugin.is_file())
+    if not (home / "config.json").exists() and not (home / "index.db").exists():
+        return {**report, "status": "uninitialized", "next_argv": ["cloudmem", "--home", str(home), "setup"]}
+    client = CloudMem(home)
+    report.update(client.status(), status="ready", provider=normalize_config(read_json(home / "config.json"))["provider"])
+    if check_sync:
+        report["shared_store"] = client.inspect_shared_store()
+    return report
+
+
 def main():
-    from .agent_plugin import CLIENT_CONFIGS, configure_agent
+    from .agent_plugin import CLIENT_CONFIGS
 
     parser = argparse.ArgumentParser(prog="cloudmem", description="CloudMem 个人记忆库",
-                                     epilog='试用 cloudmem ui --demo   ·   快速记录 cloudmem remember "内容"')
+                                     epilog='快速开始 cloudmem setup → cloudmem remember "内容" → cloudmem recall "关键词"')
     parser.add_argument("--version", action="version", version=f"CloudMem {__version__}")
     parser.add_argument("--home", type=Path, default=Path(os.environ.get("CLOUDMEM_HOME", Path.home() / ".cloudmem")))
     sub = parser.add_subparsers(dest="action", required=True)
@@ -108,7 +162,7 @@ def main():
     setup.add_argument("--directory", type=Path)
     ui = sub.add_parser("ui", help="在本机打开记忆管理界面")
     ui.add_argument("--port", type=int, default=0)
-    ui.add_argument("--no-browser", action="store_true")
+    ui.add_argument("--no-browser", action="store_true", help="不打开浏览器，输出私密访问链接")
     mode = ui.add_mutually_exclusive_group()
     mode.add_argument("--demo", action="store_true", help="前台使用临时演示库")
     mode.add_argument("--foreground", action="store_true", help="在当前终端运行，Ctrl+C 退出")
@@ -116,18 +170,24 @@ def main():
     mode.add_argument("--stop", action="store_true", help="停止此资料库的后台服务")
     mode.add_argument("--worker", action="store_true", help=argparse.SUPPRESS)
     upgrade = sub.add_parser("update", help="检查并安装 GitHub 正式版")
-    upgrade.add_argument("--check", action="store_true", help="只检查，不安装")
+    target = upgrade.add_mutually_exclusive_group()
+    target.add_argument("--to", metavar="VERSION", help="仅在最新正式版仍为该版本时安装")
+    target.add_argument("--check", action="store_true", help="只检查，不安装")
     mcp_config = sub.add_parser("mcp-config", help="输出 MCP stdio 客户端配置")
     agent_plugin = sub.add_parser("agent-plugin", help="生成开放规范的 Agent 插件目录（MCP + SKILL.md，兼容 Antigravity 等）")
     agent_plugin.add_argument("--out", type=Path, required=True)
+    agent_plugin.add_argument("--cli-only", action="store_true", help="仅在输出目录生成 CLI 版 SKILL.md，无需 MCP")
+    agent_status = sub.add_parser("agent-status", help="检查 MCP 依赖、资料库与客户端配置")
+    agent_status.add_argument("client", nargs="?", choices=CLIENT_CONFIGS)
+    agent_status.add_argument("--verify", action="store_true", help="通过当前 Python 启动只读 MCP 并验证工具列表")
     agent_commands = [mcp_config, agent_plugin]
-    for action in ("agent-install", "agent-uninstall"):
-        agent = sub.add_parser(action, help="添加或移除用户级 MCP 配置")
-        agent.add_argument("client", choices=CLIENT_CONFIGS)
-        agent.add_argument("--dry-run", action="store_true")
+    for action, label in (("agent-install", "添加"), ("agent-uninstall", "移除")):
+        agent = sub.add_parser(action, help=label + "一个或多个客户端的用户级 MCP 配置")
+        agent.add_argument("client", nargs="+", choices=CLIENT_CONFIGS)
+        agent.add_argument("--dry-run", action="store_true", help="只检查配置和依赖，不建库或写文件")
         agent_commands.append(agent)
     for command in agent_commands:
-        command.add_argument("--writable", action="store_true")
+        command.add_argument("--writable", action="store_true", help="显式允许保存、同步及删除，默认只读")
         command.add_argument("--artifact-directory", type=Path)
     copy = sub.add_parser("copy-to", help="预览跨后端复制，保留原库和原配置")
     copy.add_argument("destination", type=Path, help="已初始化的新资料库 home")
@@ -210,21 +270,18 @@ def main():
                 return
         elif args.action == "update":
             from .updates import upgrade
-            value = upgrade(args.home.resolve(), check=args.check)
+            value = upgrade(args.home.resolve(), check=args.check, expected=args.to)
         elif args.action == "setup":
             setup_local(args.home, args.directory)
             home = str(args.home.resolve())
-            value = {"home": home, "status": "ready", "next_argv": ["cloudmem", "--home", home, "ui"]}
+            value = {"home": home, "status": "ready", "next_argv": ["cloudmem", "--home", home, "doctor"]}
+        elif args.action == "doctor":
+            value = _doctor(args.home, args.check_sync)
+        elif args.action == "agent-status":
+            from .agent_plugin import agent_status
+            value = agent_status(args.home, args.client, verify=args.verify)
         elif args.action in {"agent-install", "agent-uninstall"}:
-            if args.action == "agent-install":
-                from importlib.util import find_spec
-                if find_spec("mcp") is None:
-                    raise ValueError('请先安装桌面依赖：python -m pip install ".[desktop]"')
-                if not args.dry_run:
-                    setup_local(args.home)
-            value = configure_agent(Path.home() / CLIENT_CONFIGS[args.client], args.home,
-                                    writable=args.writable, artifact_directory=args.artifact_directory,
-                                    remove=args.action == "agent-uninstall", preview=args.dry_run)
+            value = _configure_clients(args)
         elif args.action == "copy-to":
             from .transfer import copy_library
 
@@ -236,7 +293,7 @@ def main():
         elif args.action == "agent-plugin":
             from .agent_plugin import create_agent_plugin
 
-            value = create_agent_plugin(args.out, args.home, writable=args.writable,
+            value = create_agent_plugin(args.out, args.home, writable=args.writable, cli_only=args.cli_only,
                                         artifact_directory=args.artifact_directory)
         elif args.action == "init":
             if args.directory:
@@ -316,15 +373,8 @@ def main():
                 value = client.list_records(topic=args.topic, include_history=args.all, limit=args.limit)
             elif args.action == "sync":
                 value = client.sync(args.max_age, pull_only=args.pull_only)
-            elif args.action in {"status", "doctor"}:
+            elif args.action == "status":
                 value = client.status()
-                if args.action == "doctor":
-                    plugin = Path(__file__).with_name("dsh-plugin.mjs").resolve()
-                    config = normalize_config(read_json(client.home / "config.json"))
-                    value.update(version=__version__, home=str(client.home), provider=config["provider"],
-                                 python=sys.executable, dsh_plugin=str(plugin), plugin_available=plugin.is_file())
-                    if args.check_sync:
-                        value["shared_store"] = client.inspect_shared_store()
             elif args.action == "recall":
                 hint = "未收到查询词；请直接传入查询参数，或使用 cloudmem list 查看现有记录"
                 query = args.query if args.query is not None else _read_stdin_bytes(hint).decode("utf-8")
@@ -340,13 +390,8 @@ def main():
                 value = client.forget(args.id, args.source or "CLI")
             else:
                 value = client.open(args.id, args.attachment, args.out)
-        if sys.stdout is not None:
-            sys.stdout.buffer.write(json_bytes(value) + b"\n")
+        sys.stdout.buffer.write(json_bytes(value) + b"\n")
     except (OSError, ValueError, TypeError, KeyError, ImportError, sqlite3.Error, subprocess.SubprocessError) as error:
-        if sys.stderr is None and os.name == "nt":
-            import ctypes
-            ctypes.windll.user32.MessageBoxW(None, str(error), "CloudMem", 16)
-            sys.exit(1)
         sys.stderr.buffer.write((str(error) + "\n").encode("utf-8"))
         sys.exit(1)
 

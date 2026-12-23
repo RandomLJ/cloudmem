@@ -4,4 +4,3 @@ include docs/agents.md docs/chatgpt-desktop.md docs/china-mobile.md docs/dashboa
 include docs/migration.md docs/providers.md docs/upgrading.md docs/validation.md docs/webdav-validation.md
 recursive-include examples *.py
 recursive-include tests *.py *.mjs
-recursive-include packaging *.py

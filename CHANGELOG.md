@@ -8,15 +8,16 @@ Development toward 0.7.0. Shared change files are unchanged. Existing local inde
 
 - Start or reopen a background dashboard per home. Manage it from the dashboard or with `ui --status` and `ui --stop`. Use `ui --foreground` for the old terminal behavior. Demo sessions remain temporary.
 - Check GitHub releases and update the application in dedicated environments, with digest checks, local backups, health checks and rollback. Automatic checks and installation at startup are opt-in.
-- Build a per-user Windows MSI with a tray and optional login startup, and a macOS disk image. Desktop builds bundle Python.
+- Generate a CLI-only Agent Skill, preview multiple MCP clients, report configuration mismatches and verify the read-only tool list over stdio.
+- Diagnose a fresh environment without creating a library. Report the installation method and optionally restrict an update to a reviewed release with `--to`.
 - Track SQLite schema versions, back up legacy indexes, add lookup indexes and reject unknown versions.
-
 - Capture text and files with `remember` directly. Existing JSON and pipe inputs keep their defaults.
 - Find records by filename or stem.
 - Search across fields, copy a handoff, edit an existing conflict option and pull without publishing in the dashboard. Show pending withdrawals separately.
 
 ### Changed
 
+- Keep the Web UI optional. Remove standalone desktop builds, tray dependencies and login startup. Use the `mcp` extra for agent integrations. The old `desktop` extra remains an alias.
 - Fetch single records by primary key and skip decoding published payloads during sync. Render dashboard results in batches.
 - Keep the default installation free of runtime dependencies. Install agent integrations separately as needed.
 

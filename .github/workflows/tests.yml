@@ -23,7 +23,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - run: python -m pip install -e ".[desktop,dsh]"
+      - run: python -m pip install -e ".[mcp,dsh]"
       - run: python -m unittest discover -s tests -v
       - run: node --test tests/dsh-plugin.test.mjs
       - run: python examples/demo.py
@@ -45,28 +45,3 @@ jobs:
           cd "$RUNNER_TEMP"
           python "$GITHUB_WORKSPACE/tests/browser_smoke.py"
           python "$GITHUB_WORKSPACE/tests/webdav_smoke.py"
-
-  desktop:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - run: python -m pip install build pillow uv
-      - run: python -m build --wheel
-      - if: runner.os == 'Windows'
-        run: python packaging/windows.py
-      - if: runner.os == 'macOS'
-        run: python packaging/macos.py
-      - uses: actions/upload-artifact@v4
-        with:
-          name: CloudMem-${{ runner.os }}
-          if-no-files-found: error
-          path: |
-            dist/*.msi
-            dist/*.dmg

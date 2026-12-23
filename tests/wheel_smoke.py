@@ -76,6 +76,7 @@ def verify(wheel, work):
     python = bin_dir / ("python.exe" if os.name == "nt" else "python")
     cli = bin_dir / ("cloudmem.exe" if os.name == "nt" else "cloudmem")
     clean = {k: v for k, v in os.environ.items() if k not in {"PYTHONPATH", "PYTHONHOME", "CLOUDMEM_HOME"}}
+    clean.update(HOME=str(work), USERPROFILE=str(work))
 
     def run(*args, data=None):
         return subprocess.check_output(args, input=data, cwd=work, env=clean, timeout=90).decode("utf-8")
@@ -93,6 +94,13 @@ def verify(wheel, work):
         assert os.environ["GITHUB_REF"] == "refs/tags/v" + version, "Release tag and wheel version differ"
     assert run(cli, "--version").strip() == "CloudMem " + version
     quick = work / "quick"
+    diagnosis = call(quick, "doctor")
+    assert diagnosis["status"] == "uninitialized" and diagnosis["installation"] == "virtualenv"
+    preview = call(quick, "agent-install", "cursor", "gemini", "--dry-run")
+    assert not preview["mcp_available"] and preview["next_argv"][1:4] == ["-m", "pip", "install"]
+    assert not quick.exists()
+    skill = call(quick, "agent-plugin", "--cli-only", "--out", work / "skill")
+    assert Path(skill["skill"]).is_file() and not (work / "skill/mcp_config.json").exists()
     first = call(quick, "remember", "Friday at 8", "--title", "Schedule")
     assert call(quick, "recall", "Schedule")["results"][0]["id"] == first["id"]
     assert call(quick, "status")["pending"] == 1
@@ -101,7 +109,7 @@ def verify(wheel, work):
     a, b = work / "source A", work / "client B"
     for home in (a, b):
         result = call(home, "setup", "--directory", work / "shared")
-        assert result["next_argv"] == ["cloudmem", "--home", str(home.resolve()), "ui"]
+        assert result["next_argv"] == ["cloudmem", "--home", str(home.resolve()), "doctor"]
         assert call(home, "doctor")["plugin_available"]
         config = call(home, "mcp-config")["mcpServers"]["cloudmem"]
         assert config["args"][-1] == "--read-only"
