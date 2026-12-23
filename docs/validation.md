@@ -1,3 +1,9 @@
+# 0.7 development checks
+
+Windows local verification used disposable data. The 0.6.0 wheel upgraded in place, preserving linked revisions, a pending attachment, a published attachment, a queued deletion and MCP configuration. After new writes and downgrade, a second 0.6.0 home pulled those changes. The tests exercise an injected migration failure and failed post-install health check. The shared store in this upgrade test is a local directory.
+
+The x64 MSI was administratively extracted. Its bundled windowless Python started the background service, reported the tray, reused the process, queried the live GitHub release from Chrome and stopped through settings. A separate isolated copy with a synthetic release response installed a test wheel, backed up the index and restarted the tray with the same pending record ID. This does not cover a full Windows install/uninstall, login startup, physical tray clicks, a published 0.7 update, or macOS.
+
 # CloudMem 0.6.0 release checks
 
 On 2026-12-22 the local Windows run passed 49 Python and 6 Node tests, the Chrome dashboard acceptance check, and the loopback WebDAV suite. The WebDAV test copied a library with a Unicode attachment to a directory, then into another WebDAV collection, repeated the copy and checked the file contents. Tests also cover refusals for pending entries, unrelated destinations and a damaged attachment.

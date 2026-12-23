@@ -1,12 +1,72 @@
 """Offline acceptance for the built wheel, outside the source tree."""
 
+import hashlib
 import json
+from urllib.request import urlopen
 import os
 from pathlib import Path
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import venv
+
+
+def legacy(wheel, work, run, call, python):
+    version = "0.6.0"
+    old = work / f"cloudmem-{version}-py3-none-any.whl"
+    local = wheel.parent / old.name
+    if local.is_file():
+        payload = local.read_bytes()
+    else:
+        url = f"https://github.com/RandomLJ/cloudmem/releases/download/v{version}/{old.name}"
+        with urlopen(url, timeout=30) as response:
+            payload = response.read(2**20)
+    assert hashlib.sha256(payload).hexdigest() == "7bca4bafa53952a68c44f6a5a004fca8967a065c17c878c794d5b90c56c5b573"
+    old.write_bytes(payload)
+    install = (python, "-I", "-m", "pip", "install", "--no-index", "--no-deps")
+    run(*install, old)
+    a, b = work / "legacy", work / "peer"
+    for home in (a, b):
+        call(home, "setup", "--directory", work / "legacy-store")
+    doc = work / "plan.txt"
+
+    def save(title, summary, **more):
+        data = dict(topic="Test", title=title, summary=summary, state="confirmed", **more)
+        return call(a, "remember", data=json.dumps(data).encode())["id"]
+
+    doc.write_bytes(b"first")
+    first = save("Schedule", "Friday", files=[str(doc)])
+    removed = save("Withdraw", "Stale")
+    call(a, "sync")
+    call(b, "sync", "--pull-only")
+    doc.write_bytes(b"second")
+    second = save("Schedule", "Saturday", previous=first, files=[str(doc)])
+    doc.unlink()
+    call(a, "forget", removed)
+    before = call(a, "status")
+    config = call(a, "mcp-config")
+    run(*install, wheel)
+    after = call(a, "status")
+    assert before.items() <= after.items() and after["pending"] == 2 and after["pending_deletions"] == 1
+    assert config == call(a, "mcp-config")
+    assert [r["id"] for r in call(a, "recall", "Schedule", "--history")["results"]] == [second, first]
+    backup, = (a / "backups").iterdir()
+    assert (backup / "config.json").read_bytes() == (a / "config.json").read_bytes()
+    assert (backup / "outbox" / second / "file-0").read_bytes() == b"second"
+    for key, expected in ((first, b"first"), (second, b"second")):
+        call(a, "open", key, "--attachment", doc.name, "--out", work / key)
+        assert (work / key).read_bytes() == expected
+    assert call(a, "sync")["published"] == 2
+    third = call(a, "remember", "Sunday", "--topic", "Test", "--title", "Schedule", "--replace-current")["id"]
+    call(a, "sync")
+    run(*install, old)
+    assert call(b, "sync", "--pull-only")["pulled"] == 3
+    for home in (a, b):
+        assert not call(home, "recall", "Withdraw")["results"]
+        assert [r["id"] for r in call(home, "recall", "Schedule", "--history")["results"]] == [third, second]
+    call(b, "open", second, "--attachment", doc.name, "--out", doc)
+    assert doc.read_bytes() == b"second"
+    print("0.6.0 upgrade, backup, pending queue, downgrade and mixed-version sync passed")
 
 
 def verify(wheel, work):
@@ -23,6 +83,8 @@ def verify(wheel, work):
     def call(home, *args, data=None):
         return json.loads(run(cli, "--home", home, *args, data=data))
 
+    if "--previous" in sys.argv:
+        legacy(wheel, work, run, call, python)
     run(python, "-I", "-m", "pip", "install", "--no-index", "--no-deps", str(wheel))
     run(python, "-I", "-m", "pip", "check")
     version = wheel.name.split("-")[1]
@@ -55,7 +117,7 @@ def verify(wheel, work):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) > 1:
+    if len(sys.argv) > 1 and sys.argv[1] != "--previous":
         wheel = Path(sys.argv[1])
     else:
         sys.path.insert(0, str(Path.cwd()))

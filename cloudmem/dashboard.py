@@ -6,14 +6,17 @@ import json
 from pathlib import Path
 import secrets
 import sqlite3
+from threading import Lock
+import os
 import subprocess
 from tempfile import TemporaryDirectory
 from urllib.parse import quote
 import webbrowser
 
+from . import __version__
 from .cli import setup_local
 from .core import ID
-from .files import json_bytes, read_json
+from .files import atomic_write, json_bytes, read_json
 from .storage import normalize_config
 
 WEB = Path(__file__).with_name("web")
@@ -24,7 +27,7 @@ ASSETS = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascri
 def snapshot(client, demo=False):
     records = reversed(client.indexed_notes().values())
     config = normalize_config(read_json(client.home / "config.json"))
-    return {"items": sorted(records, key=lambda n: n["date"], reverse=True),
+    return {"version": __version__, "items": sorted(records, key=lambda n: n["date"], reverse=True),
             "status": client.status(), "provider": config["provider"],
             "library": client.home.name, "demo": demo}
 
@@ -52,7 +55,50 @@ def update(client, data):
     raise ValueError("未知操作")
 
 
+def settings(server, data):
+    from .service import runtime
+    from .tray import startup
+    from .updates import supported, upgrade
+
+    home = server.client.home
+    action = data["action"]
+    if server.demo and action != "settings":
+        raise ValueError("演示模式不能修改本机设置")
+    if action == "stop":
+        if not server.background:
+            raise ValueError("请在前台按 Ctrl+C 退出")
+        server.shutdown()
+        return {"status": "stopping"}
+    if action == "check-update":
+        return upgrade(home, check=True)
+    if action == "install-update":
+        if not server.background or not isinstance(data.get("version"), str):
+            raise ValueError("请使用后台模式并先检查版本")
+        result = upgrade(home, expected=data["version"])
+        if result["status"] == "updated":
+            server.restart = True
+            server.shutdown()
+        return result
+    prefs = runtime(home).with_suffix(".prefs") if not server.demo else None
+    if action == "preferences":
+        value = data.get("enabled")
+        if not isinstance(value, bool):
+            raise ValueError("设置值无效")
+        if data.get("name") == "autostart" and server.tray:
+            startup(home, value)
+        elif data.get("name") == "automatic" and supported() and server.background:
+            atomic_write(prefs, json_bytes(value))
+        else:
+            raise ValueError("此安装不支持该设置")
+    return {"version": __version__, "background": server.background, "tray": bool(server.tray),
+            "autostart": startup(home) if server.tray else None,
+            "automatic": bool(prefs and prefs.exists() and read_json(prefs) is True),
+            "supported": supported() and server.background, "demo": server.demo}
+
+
 class Handler(BaseHTTPRequestHandler):
+    timeout = 15
+
     def log_message(self, *args):
         pass
 
@@ -84,6 +130,7 @@ class Handler(BaseHTTPRequestHandler):
                 or not secrets.compare_digest(self.headers.get("X-CloudMem", "").encode(), self.server.key.encode())):
             return self.send(b"", status=403)
         client = self.server.client
+        action = None
         try:
             length = int(self.headers.get("Content-Length", 0))
             if not 0 < length <= 16384:
@@ -92,7 +139,13 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(data, dict):
                 raise ValueError("请求格式错误")
             action = data.get("action")
-            if action == "list":
+            if action == "ping":
+                result = {"status": "running", "port": self.server.server_port, "version": __version__,
+                          "pid": os.getpid(), "tray": bool(self.server.tray)}
+            elif action in ("settings", "preferences", "stop", "check-update", "install-update"):
+                with self.server.management:
+                    result = settings(self.server, data)
+            elif action == "list":
                 result = snapshot(client, self.server.demo)
             elif action == "download":
                 if not ID.fullmatch(data["id"]):
@@ -109,11 +162,17 @@ class Handler(BaseHTTPRequestHandler):
         except (ValueError, KeyError, TypeError, RecursionError) as error:
             self.send(json_bytes({"error": str(error)}), status=400)
         except (OSError, sqlite3.Error, subprocess.SubprocessError):
-            self.send(json_bytes({"error": "读写失败，请检查存储和网络，刷新后查看待同步项目。"}), status=503)
+            error = ("更新失败，请检查 GitHub 连接、磁盘空间和安装目录权限。" if action in ("check-update", "install-update") else
+                     "读写失败，请检查存储和网络，刷新后查看待同步项目。")
+            self.send(json_bytes({"error": error}), status=503)
 
 
 def make_server(client, port=0, demo=False):
     server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    server.daemon_threads = False
+    server.management = Lock()
+    server.background = server.restart = False
+    server.tray = None
     server.client = client
     server.authority = "127.0.0.1:" + str(server.server_port)
     server.demo = demo
@@ -137,19 +196,28 @@ def seed(client):
     client.sync()
 
 
-def serve(home, port, no_browser, demo):
-    if not 0 <= port <= 65535:
-        raise ValueError("端口应在 0–65535 之间")
+def serve(home, port, no_browser, demo, *, state=None):
     with TemporaryDirectory() if demo else nullcontext(home) as folder:
         client = setup_local(Path(folder))
         if demo:
             seed(client)
         with make_server(client, port, demo) as server:
             url = f"http://{server.authority}/#{server.key}"
-            print("CloudMem · Ctrl+C to stop · Private URL", url, flush=True)
-            if not no_browser:
-                webbrowser.open(url)
             try:
-                server.serve_forever()
+                if state:
+                    from .service import publish_state
+                    from .tray import attach
+                    server.background = True
+                    server.tray = attach(server, url)
+                    publish_state(state, server)
+                else:
+                    print("CloudMem · Ctrl+C to stop · Private URL", url, flush=True)
+                    if not no_browser:
+                        webbrowser.open(url)
+                server.serve_forever(poll_interval=.15)
             except KeyboardInterrupt:
                 pass
+            finally:
+                if server.tray:
+                    server.tray.stop()
+        return server.restart

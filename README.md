@@ -31,6 +31,12 @@ No account, API key or external database is needed. The interface is currently i
 
 Prefer the terminal? Run `python examples/demo.py` to simulate two clients revising one decision.
 
+## Desktop and updates (current checkout, unreleased)
+
+Run `cloudmem ui` to start or reopen the background dashboard. Use `cloudmem ui --status` or `cloudmem ui --stop` to manage it. Use `--foreground` for a terminal session. The demo stays in the foreground. Windows desktop builds include the tray and Python. For a Windows virtual environment install `.[tray]` to enable the tray.
+
+Check GitHub with `cloudmem update --check`. Use **设置与更新** or `cloudmem update` to install in a dedicated virtual environment or desktop build. Source checkouts and system Python support checks only. The first upgrade from 0.6.0 is manual. See [upgrades and recovery](docs/upgrading.md).
+
 ## Quick capture from the current checkout (unreleased)
 
 ```sh

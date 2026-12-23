@@ -130,6 +130,15 @@ export function apply(ctx, config = {}) {
     });
   }
 
+  async function publishResult(result, signal) {
+    try {
+      return { ...result, sync: await syncDirect(signal) };
+    } catch (error) {
+      if (signal?.aborted) throw error;
+      return { ...result, sync: { status: 'failed', message: error.message } };
+    }
+  }
+
   function toolFiles(value) {
     if (value === undefined) return [];
     if (!Array.isArray(value) || value.length > 5) throw toolError('files 必须是最多包含五个路径的列表。');
@@ -279,12 +288,7 @@ export function apply(ctx, config = {}) {
         if (!saved) saved = await rememberLocal(data, replace ? ['--replace-current'] : [], exec?.signal);
         if (!saved?.id) throw new Error('CloudMem 保存失败。');
 
-        try {
-          return { ...saved, sync: await syncDirect(exec?.signal) };
-        } catch (error) {
-          if (exec?.signal?.aborted) throw error;
-          return { ...saved, sync: { status: 'failed', message: error.message } };
-        }
+        return publishResult(saved, exec?.signal);
       },
     });
 
@@ -309,12 +313,7 @@ export function apply(ctx, config = {}) {
         if (!/^[0-9a-f]{24}$/.test(recordId)) throw new Error('record_id 必须是有效的 CloudMem 记录 ID。');
         const source = `DSH ${exec?.agent?.id ?? 'session'}`;
         const result = await run(python, home, ['forget', recordId, '--source', source], '', 20_000, exec?.signal);
-        try {
-          return { ...result, sync: await syncDirect(exec?.signal) };
-        } catch (error) {
-          if (exec?.signal?.aborted) throw error;
-          return { ...result, sync: { status: 'failed', message: error.message } };
-        }
+        return publishResult(result, exec?.signal);
       },
     });
 

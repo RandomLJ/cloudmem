@@ -15,6 +15,7 @@
   <b id="provider"></b><div id="last"></div>
   <button id="pull" title="从共享存储拉取变化，不发布本地记录或删除标记">↓　仅拉取</button>
   <button id="sync" title="先发布全部待同步变更，再拉取共享记录">⇅　同步资料库</button>
+  <button id="settings">设置与更新 <b id="build"></b></button>
 </footer>
 </aside>
 <main>
@@ -42,4 +43,17 @@
 <div class="row"><button type="button" id="cancel">取消</button><button class="primary">确认保存</button></div>
 </form></dialog>
 <dialog id="reader"><pre></pre><button id="close">关闭</button></dialog>
+<dialog id="preferences" aria-labelledby="settings-title">
+  <div class="row"><h2 id="settings-title">设置与更新</h2><button id="dismiss">关闭</button></div>
+  <div class="release"><div class="row"><strong id="installed"></strong><button id="check">检查更新</button></div>
+  <p id="update-note" role="status"></p>
+  <div id="release-info" hidden><a id="release-link" target="_blank" rel="noreferrer">查看发布说明 ↗</a>
+    <pre id="release-notes"></pre>
+    <button class="primary" id="install" hidden>更新并重新启动</button>
+  </div></div>
+  <label hidden><input type="checkbox" id="automatic">启动时自动检查并安装正式版</label>
+  <label hidden><input type="checkbox" id="autostart">登录 Windows 时在后台启动</label>
+  <h3>本机服务</h3><p id="service"></p>
+  <button id="stop" hidden>停止后台服务</button>
+</dialog>
 </body></html>

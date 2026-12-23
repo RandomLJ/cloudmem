@@ -1,3 +1,4 @@
+from contextlib import contextmanager
 import hashlib
 import json
 import os
@@ -53,3 +54,22 @@ def component(value, maximum=72):
     return name
 
 
+@contextmanager
+def exclusive_lock(path):
+    with path.open("a+b") as lock:
+        lock.seek(0)
+        if os.name == "nt":
+            import msvcrt
+            try:
+                msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+            except OSError:
+                yield False
+                return
+        else:
+            import fcntl
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                yield False
+                return
+        yield True

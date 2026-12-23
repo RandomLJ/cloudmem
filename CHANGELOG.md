@@ -2,9 +2,14 @@
 
 ## Unreleased
 
-Development toward 0.7.0. The storage format is unchanged. Existing libraries need no migration.
+Development toward 0.7.0. Shared change files are unchanged. Existing local indexes are backed up and upgraded automatically.
 
 ### Added
+
+- Start or reopen a background dashboard per home. Manage it from the dashboard or with `ui --status` and `ui --stop`. Use `ui --foreground` for the old terminal behavior. Demo sessions remain temporary.
+- Check GitHub releases and update the application in dedicated environments, with digest checks, local backups, health checks and rollback. Automatic checks and installation at startup are opt-in.
+- Build a per-user Windows MSI with a tray and optional login startup, and a macOS disk image. Desktop builds bundle Python.
+- Track SQLite schema versions, back up legacy indexes, add lookup indexes and reject unknown versions.
 
 - Capture text and files with `remember` directly. Existing JSON and pipe inputs keep their defaults.
 - Find records by filename or stem.

@@ -1,7 +1,8 @@
 'use strict';
 
 const $ = id => document.getElementById(id);
-const key = location.hash.slice(1) || sessionStorage.getItem('key');
+const [token, panel] = location.hash.slice(1).split(':');
+const key = token || sessionStorage.getItem('key');
 if (key) sessionStorage.setItem('key', key);
 history.replaceState(null, '', '/');
 
@@ -37,7 +38,7 @@ function button(text, click, cls = '') {
 }
 
 function message(text) {
-  const area = $('editor').open ? $('error') : $('notice');
+  const area = $('preferences').open ? $('update-note') : $('editor').open ? $('error') : $('notice');
   area.hidden = !text;
   area.textContent = text;
 }
@@ -48,7 +49,7 @@ async function api(action, data = {}) {
     headers: {'X-CloudMem': key, 'Content-Type': 'application/json'},
     body: JSON.stringify({...data, action}),
   });
-  if (r.status === 403) throw Error('请使用终端输出的完整链接重新打开资料库。');
+  if (r.status === 403) throw Error('请从 CloudMem 重新打开资料库。');
   if (!r.ok) throw Error((await r.json()).error);
   return action === 'download' ? r.blob() : r.json();
 }
@@ -56,7 +57,7 @@ async function api(action, data = {}) {
 async function run(fn) {
   if (busy) return;
   busy = true;
-  const controls = document.querySelectorAll('#sync, #pull, #refresh, #add, #form button');
+  const controls = document.querySelectorAll('#sync, #pull, #refresh, #add, #form button, #settings, #preferences input, #preferences button:not(#check)');
   for (const control of controls) control.disabled = true;
   message('');
   try {
@@ -72,6 +73,7 @@ async function run(fn) {
 async function load(savedId) {
   state = await api('list');
   const {items, status} = state;
+  $('build').textContent = state.version;
   const source = $('source').value;
   const sources = new Set();
   const topics = new Map();
@@ -148,8 +150,7 @@ function filterCards() {
     $('detail').replaceChildren(button('查看全部版本', () => navigate('全部版本')));
   } else {
     $('detail').replaceChildren(element('h2', '记录第一条记忆'),
-      element('p', '新建一条本地记录，或从已配置的共享存储中仅拉取已有资料。'),
-      button('新建记忆', () => edit(), 'primary'));
+      element('p', '点击顶部的「新建记忆」，或从共享存储中仅拉取已有资料。'));
   }
 }
 
@@ -335,4 +336,62 @@ $('add').onclick = () => edit();
 $('refresh').onclick = () => run(load);
 $('pull').onclick = () => run(() => sync(true));
 $('sync').onclick = () => run(() => sync(false));
-run(load);
+
+async function preferences() {
+  const settings = await api('settings');
+  $('preferences').showModal();
+  $('installed').textContent = 'CloudMem ' + settings.version;
+  $('release-info').hidden = true;
+  $('check').disabled = settings.demo;
+  $('stop').hidden = !settings.background;
+  $('service').textContent = settings.background ?
+    '关闭终端或浏览器后仍会运行。' + (settings.tray ? '可从系统托盘重新打开。' : '运行 cloudmem ui 可重新打开。') :
+    '前台运行中。在终端按 Ctrl+C 退出。';
+  for (const name of ['autostart', 'automatic']) {
+    const box = $(name);
+    box.parentElement.hidden = name === 'autostart' ? settings.autostart === null : !settings.supported;
+    box.checked = !!settings[name];
+    box.onchange = () => run(async () => {
+      try {
+        await api('preferences', {name, enabled: box.checked});
+        message('已保存');
+      } catch (error) {
+        box.checked = !box.checked;
+        throw error;
+      }
+    });
+  }
+  message(settings.demo ? '演示库不检查更新。' : settings.supported ?
+    '更新前自动备份本库索引、配置和待同步文件。' : '可检查 GitHub 正式版。请通过原安装方式升级。');
+  $('check').onclick = () => run(async () => {
+    $('release-info').hidden = true;
+    message('正在查询 GitHub…');
+    const release = await api('check-update');
+    const available = release.status === 'available';
+    message(available ? '可更新至 ' + release.latest : '最新正式版为 ' + release.latest + '，无需更新。');
+    $('release-link').href = release.link;
+    $('release-notes').textContent = available ? release.notes : '';
+    $('release-info').hidden = false;
+    $('install').hidden = !(available && settings.supported);
+    $('install').onclick = () => run(async () => {
+      if (!confirm('更新到 ' + release.latest + ' 并重启？请先暂停其他资料库和 Agent 的写入。')) return;
+      message('正在校验安装包、备份资料库并更新…');
+      const result = await api('install-update', {version: release.latest});
+      message(result.status === 'updated' ? '更新完成。请关闭此页，从 CloudMem 重新进入。' : '已经是最新版本。');
+    });
+  });
+}
+
+$('settings').onclick = () => run(preferences);
+$('dismiss').onclick = () => $('preferences').close();
+$('preferences').oncancel = e => { if (busy) e.preventDefault(); };
+$('stop').onclick = () => run(async () => {
+  if (!confirm('停止此资料库的后台服务？已保存的记录会保留。')) return;
+  await api('stop');
+  $('preferences').close();
+  document.body.replaceChildren(element('p', '后台服务已停止。可关闭此页，需要时重新打开 CloudMem。', 'empty'));
+});
+run(async () => {
+  await load();
+  if (panel === 'settings') await preferences();
+});

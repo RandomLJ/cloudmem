@@ -61,10 +61,11 @@ def copy_library(source, destination, *, apply=False):
         remote = set(destination.drive.changes())
         if remote - records.keys() or any(records.get(k) != v for k, v in existing.items()):
             raise ValueError("目标存在其他记录，请使用新的专用存储位置")
+        withdrawals = sum(r.get("kind") == "tombstone" for r in records.values())
         result = {
             "source": str(source.home), "destination": str(destination.home),
             "from_provider": configs[0]["provider"], "to_provider": configs[1]["provider"],
-            "versions": len(source.rows()), "withdrawals": len(source.tombstone_rows()),
+            "versions": len(records) - withdrawals, "withdrawals": withdrawals,
             "attachments": sum(len(r.get("files", [])) for r in records.values()),
             "already_present": len(remote),
         }

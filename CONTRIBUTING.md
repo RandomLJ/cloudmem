@@ -22,6 +22,10 @@ With installed Chrome use `python tests/browser_smoke.py --chrome` instead. Add 
 
 Provide a failing example, expected behavior, OS, Python version, client version and storage provider. Use synthetic records and remove personal paths and logs. Never commit a real home or generated config. Keep the core usable with the standard library. New adapters should follow [the storage contract](docs/providers.md).
 
+Run `python tests/wheel_smoke.py --previous` for the upgrade and downgrade check. This uses the pinned 0.6.0 wheel in dist or downloads it from the GitHub release and verifies its hash. Update the fixture and assertions as the compatibility baseline advances.
+
+After building the wheel, use x64 Python 3.10–3.12 with Pillow on Windows to run `python packaging/windows.py`. The build pins the [embeddable Python runtime](https://www.python.org/downloads/release/python-31411/) by SHA-256. For macOS, install uv and run `python packaging/macos.py`. The desktop CI job produces unsigned test artifacts only. Test installation, upgrades, startup and uninstall on a clean OS before distributing a signed desktop release.
+
 ## Managing changes and releases
 
 - Keep each change focused. Include regression tests and record user-visible changes under **Unreleased** in [CHANGELOG.md](CHANGELOG.md). Document any change to storage, permissions or compatibility.

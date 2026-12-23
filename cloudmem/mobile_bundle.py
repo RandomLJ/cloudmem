@@ -90,9 +90,10 @@ def unpack_checked(path, root):
             if not records:
                 raise ValueError("快照中没有记录")
             check.sync(pull_only=True)
-            if len(check.rows()) + len(check.tombstone_rows()) != len(records):
+            rows = check.rows()
+            if len(rows) + len(check.tombstone_rows()) != len(records):
                 raise ValueError("快照包含已撤回的记录")
-            for note, _ in check.rows():
+            for note, _ in rows:
                 topic, key = note["topic"], note["id"]
                 if component(topic) != topic or note["wiki"] != (
                         f"主题/{topic}/说明/{note['date'][:10]}-{key}-{component(note['title'], 55)}.md"):

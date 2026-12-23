@@ -40,7 +40,20 @@ python -m pip install .
 cloudmem ui
 ~~~
 
-首次使用自动建立 ~/.cloudmem，已有配置会复用。页面仅在本机运行，界面语言为中文。完整启动链接可控制资料库，别分享给他人。浏览器关闭后需在终端按 Ctrl+C 停止服务。
+首次使用自动建立 ~/.cloudmem，已有配置会复用。页面仅在本机运行，界面语言为中文。完整启动链接可控制资料库，别分享给他人。0.6.0 需要保持终端打开。
+
+### 后台运行和更新（当前源码，尚未发布）
+
+运行 `cloudmem ui` 会启动后台服务并打开浏览器。关闭终端后可继续使用，再运行一次会打开同一资料库。使用「设置与更新」管理服务、查看发布说明、选择自动更新。Windows 桌面安装包自带 Python 和托盘，登录启动默认关闭。独立虚拟环境可安装 `.[tray]`。
+
+~~~sh
+cloudmem ui --status
+cloudmem ui --stop
+cloudmem update --check
+cloudmem update
+~~~
+
+演示库和 `cloudmem ui --foreground` 保持前台运行。桌面安装和独立虚拟环境支持自更新。源码和系统 Python 仅检查。0.6.0 首次升级需手动安装新版，沿用原来的 home。详见[升级、备份与恢复](docs/upgrading.md)。
 
 ### 从当前源码快速记录（尚未发布）
 

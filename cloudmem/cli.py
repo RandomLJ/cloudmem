@@ -13,24 +13,30 @@ from .files import atomic_write, json_bytes, read_json
 from .storage import normalize_config, load_drive, available_drives
 
 
-def initialize(home, config):
+def _bind(home, config):
     config = normalize_config(config)
     drive = load_drive(config)
     path = home / "config.json"
-    if path.exists() and normalize_config(read_json(path)) != config:
-        raise ValueError("此配置目录已绑定其他后端，请使用新的 --home")
-    atomic_write(path, json_bytes(config))
-    CloudMem(home, drive)
-    return {"status": "ready", "provider": config["provider"], "home": str(home.resolve())}
+    if path.exists():
+        if normalize_config(read_json(path)) != config:
+            raise ValueError("此配置目录已绑定其他后端，请使用新的 --home")
+    elif (home / "index.db").exists():
+        raise ValueError("已有索引但缺少 config.json，请恢复原配置或使用新的 --home")
+    else:
+        atomic_write(path, json_bytes(config))
+    return CloudMem(home, drive), config["provider"]
+
+
+def initialize(home, config):
+    client, provider = _bind(home, config)
+    return {"status": "ready", "provider": provider, "home": str(client.home)}
 
 
 def setup_local(home, directory=None):
     if directory is None and (home / "config.json").is_file():
         return CloudMem(home)
-    if not (home / "config.json").exists() and (home / "index.db").exists():
-        raise ValueError("已有索引但缺少 config.json，请恢复原配置或使用新的 --home")
-    initialize(home, {"directory": str((directory or home / "library").resolve())})
-    return CloudMem(home)
+    client, _ = _bind(home, {"directory": str((directory or home / "library").resolve())})
+    return client
 
 
 def _read_stdin_bytes(message, timeout=0.3):
@@ -103,7 +109,14 @@ def main():
     ui = sub.add_parser("ui", help="在本机打开记忆管理界面")
     ui.add_argument("--port", type=int, default=0)
     ui.add_argument("--no-browser", action="store_true")
-    ui.add_argument("--demo", action="store_true", help="使用独立的临时演示库")
+    mode = ui.add_mutually_exclusive_group()
+    mode.add_argument("--demo", action="store_true", help="前台使用临时演示库")
+    mode.add_argument("--foreground", action="store_true", help="在当前终端运行，Ctrl+C 退出")
+    mode.add_argument("--status", action="store_true", help="查看后台服务状态")
+    mode.add_argument("--stop", action="store_true", help="停止此资料库的后台服务")
+    mode.add_argument("--worker", action="store_true", help=argparse.SUPPRESS)
+    upgrade = sub.add_parser("update", help="检查并安装 GitHub 正式版")
+    upgrade.add_argument("--check", action="store_true", help="只检查，不安装")
     mcp_config = sub.add_parser("mcp-config", help="输出 MCP stdio 客户端配置")
     agent_plugin = sub.add_parser("agent-plugin", help="生成开放规范的 Agent 插件目录（MCP + SKILL.md，兼容 Antigravity 等）")
     agent_plugin.add_argument("--out", type=Path, required=True)
@@ -191,9 +204,13 @@ def main():
     args = parser.parse_args()
     try:
         if args.action == "ui":
-            from .dashboard import serve
-            serve(args.home, args.port, args.no_browser, args.demo)
-            return
+            from .service import manage
+            value = manage(args.home.resolve(), args)
+            if value is None:
+                return
+        elif args.action == "update":
+            from .updates import upgrade
+            value = upgrade(args.home.resolve(), check=args.check)
         elif args.action == "setup":
             setup_local(args.home, args.directory)
             home = str(args.home.resolve())
@@ -215,12 +232,10 @@ def main():
         elif args.action == "mcp-config":
             from .agent_plugin import mcp_entry
 
-            CloudMem(args.home)
             value = mcp_entry(args.home, writable=args.writable, artifact_directory=args.artifact_directory)
         elif args.action == "agent-plugin":
             from .agent_plugin import create_agent_plugin
 
-            CloudMem(args.home)
             value = create_agent_plugin(args.out, args.home, writable=args.writable,
                                         artifact_directory=args.artifact_directory)
         elif args.action == "init":
@@ -325,8 +340,13 @@ def main():
                 value = client.forget(args.id, args.source or "CLI")
             else:
                 value = client.open(args.id, args.attachment, args.out)
-        sys.stdout.buffer.write(json_bytes(value) + b"\n")
+        if sys.stdout is not None:
+            sys.stdout.buffer.write(json_bytes(value) + b"\n")
     except (OSError, ValueError, TypeError, KeyError, ImportError, sqlite3.Error, subprocess.SubprocessError) as error:
+        if sys.stderr is None and os.name == "nt":
+            import ctypes
+            ctypes.windll.user32.MessageBoxW(None, str(error), "CloudMem", 16)
+            sys.exit(1)
         sys.stderr.buffer.write((str(error) + "\n").encode("utf-8"))
         sys.exit(1)
 

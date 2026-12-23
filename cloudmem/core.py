@@ -1,11 +1,10 @@
 """Local memory, index and synchronization workflow."""
 
 from collections import Counter, defaultdict
-from contextlib import closing, contextmanager
+from contextlib import closing
 from datetime import datetime, timezone
 import hashlib
 import json
-import os
 from pathlib import Path
 import re
 import shutil
@@ -13,9 +12,9 @@ import sqlite3
 import subprocess
 import tempfile
 import time
-from uuid import uuid4
 
-from .files import atomic_write, component, file_hash, json_bytes, read_json
+from .index import initialize_index
+from .files import exclusive_lock, atomic_write, component, file_hash, json_bytes, read_json
 from .storage import CHANGE_ID as ID, Drive, key_parts, load_drive
 
 
@@ -133,18 +132,7 @@ class CloudMem:
         self.home.mkdir(parents=True, exist_ok=True)
         self.drive = drive if drive is not None else load_drive(read_json(self.home / "config.json"))
         self.db = self.home / "index.db"
-        with closing(self.connect()) as db, db:
-            db.executescript("""
-                CREATE TABLE IF NOT EXISTS notes (id TEXT PRIMARY KEY, data TEXT NOT NULL, pending INTEGER NOT NULL);
-                CREATE TABLE IF NOT EXISTS tombstones (
-                    id TEXT PRIMARY KEY,
-                    target TEXT NOT NULL,
-                    data TEXT NOT NULL,
-                    pending INTEGER NOT NULL
-                );
-                CREATE TABLE IF NOT EXISTS meta (name TEXT PRIMARY KEY, value TEXT NOT NULL);
-            """)
-            db.execute("INSERT OR IGNORE INTO meta VALUES ('writer', ?)", (uuid4().hex,))
+        initialize_index(self.home)
 
     def connect(self):
         return sqlite3.connect(self.db, timeout=10)
@@ -334,25 +322,8 @@ class CloudMem:
         lines.extend(f"- 附件：{item['name']}（云盘：{item['key']}）" for item in note["files"])
         return "\n".join(lines)
 
-    @contextmanager
     def sync_lock(self):
-        with (self.home / "sync.lock").open("a+b") as lock:
-            lock.seek(0)
-            if os.name == "nt":
-                import msvcrt
-                try:
-                    msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
-                except OSError:
-                    yield False
-                    return
-            else:
-                import fcntl
-                try:
-                    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                except BlockingIOError:
-                    yield False
-                    return
-            yield True
+        return exclusive_lock(self.home / "sync.lock")
 
     def sync(self, maximum_age=0, *, pull_only=False):
         with self.sync_lock() as acquired:
