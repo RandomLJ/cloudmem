@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>CloudMem · 记忆库</title>
+<title>CloudMem · 个人记忆库</title>
 <link rel="stylesheet" href="style.css"><script defer src="app.js"></script>
 </head>
 <body>
@@ -10,49 +10,93 @@
 <div class="brand"><svg viewBox="0 0 40 38" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="3.2" aria-hidden="true"><path d="M13 29a10 10 0 1 1 3-19 11 11 0 0 1 20 7M20 29a8 8 0 1 1 8 6M12 22a5 5 0 1 1 8-6"/></svg>CloudMem</div>
 <div id="library"></div>
 <nav id="nav" aria-label="视图"></nav>
-<p class="caption">主题</p><nav id="topics" aria-label="主题"></nav>
+<p class="caption" id="topics-caption">项目</p><nav id="topics" aria-label="项目"></nav>
 <footer>
-  <b id="provider"></b><div id="last"></div>
-  <button id="pull" title="从共享存储拉取变化，不发布本地记录或删除标记">↓　仅拉取</button>
-  <button id="sync" title="先发布全部待同步变更，再拉取共享记录">⇅　同步资料库</button>
-  <button id="settings">设置与更新 <b id="build"></b></button>
+  <div class="storage-card">
+    <div class="storage-head"><span id="storage-dot" class="status-dot" aria-hidden="true"></span><b id="provider"></b></div>
+    <div id="storage-detail"></div>
+    <div id="last"></div>
+  </div>
+  <div class="sync-actions">
+    <button type="button" id="pull" title="从已配置的共享位置拉取变化，不发布本地修改">↓ 仅拉取</button>
+    <button type="button" id="sync" title="发布本地待同步修改并拉取共享记录">⇅ 同步</button>
+  </div>
+  <button type="button" id="settings">设置与状态 <b id="build"></b></button>
 </footer>
 </aside>
 <main>
-<header><strong id="view"></strong><span id="mode"></span>
-<input type="search" id="query" placeholder="搜索记忆、来源、文件或 ID　/" aria-label="搜索" aria-keyshortcuts="/">
-<button id="refresh" title="仅刷新本地列表">刷新</button><button id="add" class="primary">＋ 新建记忆</button></header>
+<header>
+  <div class="header-title">
+    <strong id="view"></strong>
+    <span id="mode" class="tag" hidden></span>
+    <button type="button" id="paused-pill" class="tag warn" hidden title="自动记忆已暂停，点击恢复">已暂停自动记忆</button>
+  </div>
+  <div class="header-tools">
+    <input type="search" id="query" placeholder="搜索你的记忆、知识和文件…　/" aria-label="搜索" aria-keyshortcuts="/">
+    <button type="button" id="review" hidden title="处理此前留在本机的旧候选记忆">待审核 <b id="candidate-count">0</b></button>
+    <button type="button" id="refresh" title="刷新当前列表">刷新</button>
+    <button type="button" id="add" class="primary">＋ 新建记忆</button>
+  </div>
+</header>
 <div id="notice" role="status" hidden></div>
+<section id="overview" aria-label="工作概览" hidden></section>
 <div class="split"><section id="feed">
-<div class="row"><h2 id="count"></h2><select id="source" aria-label="按来源筛选"></select></div>
+<div class="row feed-bar"><h2 id="count"></h2><select id="source" aria-label="按来源筛选"></select></div>
 <div id="queue" hidden></div>
 <div id="cards"></div>
-<button id="more" hidden>显示更多</button></section>
+<button type="button" id="more" hidden>显示更多</button></section>
 <article id="detail"></article></div>
 </main>
 <dialog id="editor"><form id="form">
 <h2 id="heading"></h2>
-<label>主题<input id="topic" required maxlength="72" list="known-topics"></label>
+<label>项目<input id="topic" required maxlength="72" list="known-topics"></label>
 <datalist id="known-topics"></datalist>
 <label>标题<input id="title" required maxlength="100"></label>
 <div id="choices"></div>
-<label>确认内容<textarea rows="5" id="summary" required maxlength="440" aria-keyshortcuts="Control+Enter Meta+Enter"></textarea></label>
+<label>确认内容<textarea rows="5" id="summary" required maxlength="1000" aria-keyshortcuts="Control+Enter Meta+Enter"></textarea></label>
 <div class="row"><small>Ctrl / ⌘ + Enter 保存</small><small id="length"></small></div>
-<small>保存为已确认的本地记录。旧版与原附件保留在历史里。点击同步后才会发布。</small>
+<small>保存为已确认记录，旧版与原附件会保留在版本历史中。如使用手动同步，点击同步后会发布到共享位置。</small>
 <p id="error" role="alert" hidden></p>
 <div class="row"><button type="button" id="cancel">取消</button><button class="primary">确认保存</button></div>
 </form></dialog>
-<dialog id="reader"><pre></pre><button id="close">关闭</button></dialog>
+<dialog id="reader"><pre></pre><button type="button" id="close">关闭</button></dialog>
+<dialog id="review-dialog" aria-labelledby="review-title">
+  <div class="row"><h2 id="review-title">待审核旧记忆</h2><button type="button" id="review-close">关闭</button></div>
+  <p class="local-note">这些是此前留在本机的待审核候选。通过后会加入你的记忆库；丢弃仅移除该条候选。处理完所有旧候选后，待审核入口会自动隐藏。</p>
+  <p id="review-status" role="status" hidden></p>
+  <div id="review-list"></div>
+</dialog>
 <dialog id="preferences" aria-labelledby="settings-title">
-  <div class="row"><h2 id="settings-title">设置与更新</h2><button id="dismiss">关闭</button></div>
-  <div class="release"><div class="row"><strong id="installed"></strong><button id="check">检查更新</button></div>
+  <div class="row"><h2 id="settings-title">设置与状态</h2><button type="button" id="dismiss">关闭</button></div>
+  <section class="memory-box" aria-labelledby="memory-title">
+    <div class="row">
+      <h3 id="memory-title">隐私与自动记忆</h3>
+      <span id="memory-state-badge" class="tag"></span>
+    </div>
+    <p id="memory-note"></p>
+    <p id="memory-status" role="status" hidden></p>
+    <div class="row memory-foot">
+      <small id="memory-demo-note" class="muted" hidden>演示模式不可修改本机设置。</small>
+      <button type="button" id="memory-pause"></button>
+    </div>
+  </section>
+  <section class="storage-box" aria-labelledby="storage-title">
+    <div class="row">
+      <h3 id="storage-title">本机与同步状态</h3>
+      <span id="storage-badge" class="tag"></span>
+    </div>
+    <p id="storage-summary"></p>
+    <div id="storage-path-box" class="path-box" hidden><code id="storage-path"></code></div>
+    <p id="storage-extra" hidden></p>
+  </section>
+  <div class="release"><div class="row"><strong id="installed"></strong><button type="button" id="check">检查更新</button></div>
   <p id="update-note" role="status"></p>
   <div id="release-info" hidden><a id="release-link" target="_blank" rel="noreferrer">查看发布说明 ↗</a>
     <pre id="release-notes"></pre>
-    <button class="primary" id="install" hidden>更新并重新启动</button>
+    <button type="button" class="primary" id="install" hidden>更新并重新启动</button>
   </div></div>
   <label hidden><input type="checkbox" id="automatic">启动时自动检查并安装正式版</label>
-  <h3>本机服务</h3><p id="service"></p>
-  <button id="stop" hidden>停止后台服务</button>
+  <h3>运行状态</h3><p id="service"></p>
+  <button type="button" id="stop" hidden>停止后台服务</button>
 </dialog>
 </body></html>

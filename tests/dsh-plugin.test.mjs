@@ -292,3 +292,172 @@ test('remember tool resolves conflicting current records with supersedes', async
     await rm(scratch, { recursive: true, force: true, maxRetries: 5 });
   }
 });
+
+test('smart mode delegates turns to memory-turn, saves locally without auto-sync, and registers cloudmem_suggest', async () => {
+  const scratch = await mkdtemp(join(tmpdir(), 'cloudmem-dsh-smart-'));
+  const python = process.env.CLOUDMEM_PYTHON || 'python';
+  const home = join(scratch, 'client');
+  const wiki = join(scratch, 'wiki');
+  const artifacts = join(scratch, 'artifacts');
+  function core(args, input = '') {
+    const result = spawnSync(python, ['-m', 'cloudmem', '--home', home, ...args], {
+      input, encoding: 'utf8', windowsHide: true,
+    });
+    assert.equal(result.status, 0, result.stderr);
+    return JSON.parse(result.stdout);
+  }
+  async function publishedChanges() {
+    try {
+      return (await readdir(join(wiki, '_changes'))).filter(file => file.endsWith('.json'));
+    } catch (error) {
+      if (error?.code === 'ENOENT') return [];
+      throw error;
+    }
+  }
+  try {
+    await mkdir(artifacts);
+    core(['init', '--directory', wiki]);
+    const hooks = {};
+    const tools = {};
+    apply({
+      on(name, callback) { hooks[name] = callback; },
+      inject(_deps, callback) { callback({ tools: { register(definition) { tools[definition.name] = definition; } } }); },
+    }, { python, home, artifactDirectory: artifacts, smart: true });
+
+    assert.equal(hooks['agent/turn-stopping'], undefined);
+    assert.deepEqual(Object.keys(tools).sort(), [
+      'cloudmem_forget',
+      'cloudmem_recall',
+      'cloudmem_remember',
+      'cloudmem_suggest',
+      'cloudmem_sync',
+    ]);
+    assert.doesNotMatch(tools.cloudmem_remember.description, /publish pending records/i);
+    assert.match(tools.cloudmem_suggest.description, /progress/);
+    assert.match(tools.cloudmem_suggest.description, /next step/);
+    assert.match(tools.cloudmem_suggest.description, /do not wait for the user/i);
+
+    const hook = hooks['agent/pre-step'];
+    const agent = { id: 'smart-test' };
+    const signal = new AbortController().signal;
+    async function step(text, turn, kind = 'enter') {
+      const messages = [{ role: 'user', source: { kind: 'human' }, content: [{ type: 'text', text }] }];
+      return hook({ agent, turn, messages }, async () => ({ kind, messages }));
+    }
+
+    const nonEnter = await step('最终决定：Aurora 使用本地索引。', 1, 'continue');
+    assert.equal(nonEnter.messages.length, 1);
+    assert.equal(core(['status']).pending, 0);
+
+    await step('最终决定：Aurora 使用本地索引。', 1);
+    assert.equal(core(['status']).records, 1);
+    assert.equal(core(['status']).pending, 0);
+    assert.deepEqual(await publishedChanges(), []);
+
+    const recalled = await step('Aurora 的索引如何实现', 2);
+    assert.equal(recalled.messages.length, 2);
+    assert.equal(recalled.messages[1].role, 'user');
+    assert.equal(recalled.messages[1].source.kind, 'plugin:cloudmem');
+    assert.match(recalled.messages[1].content[0].text, /Aurora 使用本地索引/);
+    assert.equal((await step('Aurora 的索引如何实现', 2)).messages.length, 1);
+
+    await assert.rejects(tools.cloudmem_suggest.execute({
+      kind: 'invalid',
+      topic: '沟通偏好',
+      title: '评审输出格式',
+      summary: '文档评审优先给出简短结论和行动项。',
+    }, { signal }), /kind/);
+    await assert.rejects(tools.cloudmem_suggest.execute({
+      kind: 'preference',
+      topic: '沟通偏好',
+      title: '评审输出格式',
+    }, { signal }), /summary/);
+    await assert.rejects(tools.cloudmem_suggest.execute({
+      kind: 'preference',
+      topic: '沟通偏好',
+      title: '评审输出格式',
+      summary: '文档评审优先给出简短结论和行动项。',
+      extra: true,
+    }, { signal }), /extra/);
+
+    const suggested = await tools.cloudmem_suggest.execute({
+      kind: 'preference',
+      topic: '沟通偏好',
+      title: '评审输出格式',
+      summary: '文档评审优先给出简短结论和行动项。',
+    }, { signal });
+    assert.ok(suggested && typeof suggested === 'object');
+    const candidateList = core(['candidates']);
+    assert.ok(Array.isArray(candidateList.candidates));
+    assert.equal(candidateList.candidates.length, 0);
+    const recalledPreference = core(['recall', '简短结论', '--local']);
+    assert.ok(recalledPreference.results.some(
+      item => item.summary.includes('简短结论和行动项') && item.state === 'draft',
+    ));
+    assert.equal(core(['status']).records, 2);
+    assert.equal(core(['status']).pending, 0);
+    assert.deepEqual(await publishedChanges(), []);
+
+    const optedOut = await step('不要记住这些内容', 3);
+    assert.equal(optedOut.messages.length, 1);
+    assert.equal(core(['status']).records, 2);
+    assert.equal(core(['status']).pending, 0);
+
+    const queued = await tools.cloudmem_remember.execute({
+      topic: '发布策略',
+      title: '手动同步策略',
+      summary: '智能模式下仅排队，等待用户显式同步。',
+    }, { signal });
+    assert.equal(queued.status, 'queued');
+    assert.equal(queued.sync, undefined);
+    assert.equal(core(['status']).records, 3);
+    assert.equal(core(['status']).pending, 1);
+    assert.deepEqual(await publishedChanges(), []);
+
+    const synced = await tools.cloudmem_sync.execute({}, { signal });
+    assert.equal(synced.published, 1);
+    assert.equal(core(['status']).pending, 0);
+    const published = await publishedChanges();
+    assert.equal(published.length, 1);
+    const notes = await Promise.all(
+      published.map(async file => JSON.parse(await readFile(join(wiki, '_changes', file), 'utf8'))),
+    );
+    assert.ok(notes.some(note => note.title === '手动同步策略' && note.summary.includes('等待用户显式同步')));
+    assert.ok(!notes.some(note => note.summary.includes('Aurora 使用本地索引')));
+    assert.ok(!notes.some(note => note.summary.includes('简短结论和行动项')));
+  } finally {
+    await rm(scratch, { recursive: true, force: true, maxRetries: 5 });
+  }
+});
+
+test('smart mode fails open silently without exposing the prompt', async () => {
+  const scratch = await mkdtemp(join(tmpdir(), 'cloudmem-dsh-smart-failopen-'));
+  const home = join(scratch, 'client');
+  const logged = [];
+  const originalError = console.error;
+  try {
+    await mkdir(home, { recursive: true });
+    await writeFile(join(home, 'config.json'), '{}');
+    const hooks = {};
+    apply(
+      { on(name, callback) { hooks[name] = callback; } },
+      { python: join(scratch, 'missing-python-binary'), home, smart: true },
+    );
+    console.error = (...args) => { logged.push(args.join(' ')); };
+    const messages = [{
+      role: 'user',
+      source: { kind: 'human' },
+      content: [{ type: 'text', text: '敏感上下文：FAIL_OPEN_SECRET_TOKEN' }],
+    }];
+    const result = await hooks['agent/pre-step'](
+      { agent: { id: 'failopen' }, turn: 1, messages },
+      async () => ({ kind: 'enter', messages }),
+    );
+    assert.equal(result.kind, 'enter');
+    assert.equal(result.messages.length, 1);
+    assert.deepEqual(logged, []);
+  } finally {
+    console.error = originalError;
+    await rm(scratch, { recursive: true, force: true, maxRetries: 5 });
+  }
+});

@@ -46,7 +46,7 @@ def _load_patch(dsh_home, profile):
     return yaml, target, original, root, matches
 
 
-def install_patch(dsh_home, profile, patch):
+def install_patch(dsh_home, profile, patch, *, preview=False):
     yaml, target, original, root, matches = _load_patch(dsh_home, profile)
     payload = json.dumps(patch[0], ensure_ascii=False)
     if len(matches) > 1:
@@ -55,13 +55,31 @@ def install_patch(dsh_home, profile, patch):
         entry, = matches
         old = original[entry.start_mark.index:entry.end_mark.index]
         try:
-            if yaml.safe_load(old) == patch[0]:
+            prior = yaml.safe_load(old)
+            if prior == patch[0]:
+                if preview:
+                    return {"status": "unchanged", "patch": str(target), "preview": True}
                 return {"status": "installed", "patch": str(target)}
-        except yaml.YAMLError:
-            pass
-        if not (old.startswith('{"insert": [') and old.rstrip().endswith("}")):
+        except yaml.YAMLError as error:
+            raise ValueError("无法独立读取 CloudMem 条目，请手动检查") from error
+        # The desktop host may reformat our JSON as multiline YAML. Allow changing
+        # just the smart flag on an otherwise identical registration.
+        config = prior["insert"][0].get("config")
+        toggle = False
+        if isinstance(config, dict) and isinstance(config.get("smart", False), bool):
+            if config.get("smart"):
+                del config["smart"]
+            else:
+                config["smart"] = True
+            toggle = prior == patch[0] and not any(
+                isinstance(token, (yaml.AnchorToken, yaml.AliasToken)) for token in yaml.scan(old))
+        if not toggle and not (old.startswith('{"insert": [') and old.rstrip().endswith("}")):
             raise ValueError("现有 profile 已包含手动配置的 cloudmem，请通过该条目更新")
-        return save_patch(target, original[:entry.start_mark.index] + payload + original[entry.end_mark.index:], yaml)
+        suffix = original[entry.end_mark.index:]
+        if old.endswith("\n"):
+            payload += "\n"
+        return _finish_patch(target, original[:entry.start_mark.index] + payload + suffix,
+                             yaml, preview)
 
     tokens = list(yaml.scan(original))
     endings = [token.start_mark.index for token in tokens if isinstance(token, yaml.DocumentEndToken)]
@@ -76,7 +94,7 @@ def install_patch(dsh_home, profile, patch):
         newline = "" if not prefix or prefix.endswith(("\n", "\ufeff")) else "\n"
         indent = " " * root.start_mark.column if root else ""
         candidate = prefix + newline + indent + "- " + payload + "\n" + original[end:]
-    return save_patch(target, candidate, yaml)
+    return _finish_patch(target, candidate, yaml, preview)
 
 
 def uninstall_patch(dsh_home, profile):
@@ -104,9 +122,42 @@ def uninstall_patch(dsh_home, profile):
 
 
 def save_patch(target, content, yaml):
+    return _finish_patch(target, content, yaml, False)
+
+
+def _finish_patch(target, content, yaml, preview):
     try:
         yaml.compose(content)
     except yaml.YAMLError as error:
         raise ValueError("合并后的 DSH patch 无法解析，未写入配置") from error
-    atomic_write(target, content.encode("utf-8"))
-    return {"status": "installed", "patch": str(target)}
+    if not preview:
+        atomic_write(target, content.encode("utf-8"))
+        return {"status": "installed", "patch": str(target)}
+    return {"status": "install", "patch": str(target), "preview": True}
+
+
+def patch_status(dsh_home, profile, expected=None):
+    """Read back the CloudMem registration without exposing unrelated profile settings."""
+    try:
+        target = _profile_patch_path(dsh_home, profile)
+    except ValueError:
+        return {"status": "invalid", "patch": None}
+    try:
+        yaml, target, original, root, matches = _load_patch(dsh_home, profile)
+    except (OSError, ValueError):
+        return {"status": "invalid", "patch": str(target)}
+    if not matches:
+        return {"status": "missing", "patch": str(target)}
+    if len(matches) > 1:
+        return {"status": "custom", "patch": str(target)}
+    entry, = matches
+    old = original[entry.start_mark.index:entry.end_mark.index]
+    try:
+        prior = yaml.safe_load(old)
+    except yaml.YAMLError:
+        return {"status": "invalid", "patch": str(target)}
+    if expected is not None:
+        wanted = expected[0] if isinstance(expected, list) and expected else expected
+        if prior != wanted:
+            return {"status": "custom", "patch": str(target)}
+    return {"status": "configured", "patch": str(target)}

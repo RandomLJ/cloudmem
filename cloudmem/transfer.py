@@ -9,7 +9,8 @@ from .storage import normalize_config
 
 
 def _records(client):
-    entries = client.rows() + client.tombstone_rows()
+    entries = [(note, pending) for note, pending in client.rows() + client.tombstone_rows()
+               if not note.get("local_only")]
     if any(pending for _, pending in entries):
         raise ValueError("存在待发布内容，请先检查并同步")
     return {item["id"]: item for item, _ in entries}

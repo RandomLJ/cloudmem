@@ -1,5 +1,9 @@
 # 0.7 development checks
 
+On 2026-12-23 the Windows checkout passed 112 Python tests, 8 Node tests, Chrome desktop and narrow-screen checks, and the loopback WebDAV suite. An offline wheel installation outside the checkout passed the CLI, packaged assets, upgrade, downgrade and mixed-version tests. Two isolated local homes exercised automatic publication, subsequent edits, withdrawals, and attachment retrieval after binding a default library to a shared directory.
+
+A real DSH headless session used a temporary smart plugin overlay to save and recall a fictional multiline Juniper draft. The Antigravity hook received a simulated PreInvocation event, retrieved both details and processed a separate explicit decision. A fresh DSH session recovered the arrival time, checkpoint and hall without those values in its prompt, and distinguished the decision from the draft. Both sessions used one disposable local home. This did not exercise a live Antigravity client, model-initiated capture without a tool request, or a second physical device. Client configuration checks do not prove that each host loaded its integration.
+
 Windows local verification used disposable data. The 0.6.0 wheel upgraded in place, preserving linked revisions, a pending attachment, a published attachment, a queued deletion and MCP configuration. After new writes and downgrade, a second 0.6.0 home pulled those changes. The tests exercise an injected migration failure and failed post-install health check. The shared store in this upgrade test is a local directory.
 
 The CLI workflow checks an uninitialized home, multi-client previews, configuration conflicts, repeated installation, a local read-only MCP handshake and removal in a disposable user profile. The background dashboard check opens the same home twice, verifies the process is reused, stops it and checks that pending data remains.
@@ -61,4 +65,21 @@ See [test commands](../CONTRIBUTING.md). The CI matrix is configuration, not evi
 
 ## Remaining coverage
 
-Separate physical machines, vendor-hosted WebDAV endpoints, ChatGPT desktop account installation, and automatic capture in Antigravity have not been verified. This is an early single-user release. Keep backups and test using a dedicated collection before using important files.
+## Smart memory on Windows
+
+Antigravity CLI 1.6.2 loaded a workspace PreInvocation hook against a disposable library. A fictional decision entered the confirmed outbox. A fresh session received only the project name and a request for its queue and acceptance code, with tool use prohibited. It returned both the queue and CM-52741 from injected context. A separate troubleshooting example produced one local lesson via the workspace MCP suggestion tool. The library contained one pending decision and one candidate with no sync. A clean workspace using the global hook also returned the three smart categories and suggestion tool name. The new DSH mode has Node integration coverage using the Python CLI.
+
+A DSH headless session with a smart patch pointing at the same disposable home returned the exact queue and CM-52741 when asked only for the project details using injected context. A fresh headless session captured a second explicit decision with QA-88293. The home then had two pending records and no last sync. This tests same-machine handoff without a server or shared drive sync.
+
+Separate physical machines, vendor-hosted WebDAV endpoints, ChatGPT desktop account installation and live automatic capture in the Antigravity and DSH desktop apps have not been verified. This is an early single-user release. Keep backups and test using a dedicated collection before using important files.
+
+## Automatic handoff in the development build
+
+On Windows, a wheel was installed in a temporary Python 3.10 environment with MCP and PyYAML. The tests used Antigravity CLI 1.6.2 and DeepSeek Harness headless, with fictional event details. Neither AI was asked to save a memory. These tests used the same PC and existing client logins.
+
+- In separate empty folders named CedarLab, Antigravity drafted an announcement. A fresh DSH session sharing its local library received a generic continuation request. It recalled ZP-6742, Sunday at 15:00, and the outstanding accessibility check. It produced a checklist without claiming to have inspected the venue.
+- Two new homes were connected with `cloudmem connect` to the same dedicated directory, one using a workspace hook and one using an isolated headless profile patch. The test launcher applied the DSH patch as an overlay and used a distinct Antigravity workspace tool name with session-scoped tool permissions to avoid an existing global server. No manual review, push, pull or copied conversation was needed. DSH recovered MH-61387, the hall and Saturday 10:00 and calculated 09:40 for the volunteer notice.
+- The notice alone did not create a new progress entry. After the user reported sending it and changing the meeting point, DSH recorded the north gate, RN-5294 and the next writing task. Antigravity pulled the update. Its first response attempted a command that headless permissions denied. A fresh, context-only request with tools and commands prohibited returned all three details.
+- An earlier same-name workspace registration was shadowed by the global MCP server. The single fictional candidate was identified and discarded. Connect now checks for this collision before writing workspace configuration.
+
+The directory test verifies two libraries on one computer. It does not measure cloud propagation or prove desktop startup, physical cross-device delivery, automatic attachment collection or capture on every turn. Progress is matched by project folder name. Use separate libraries across trust boundaries.

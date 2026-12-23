@@ -10,13 +10,15 @@ from threading import Lock
 import os
 import subprocess
 from tempfile import TemporaryDirectory
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit, urlunsplit
 import webbrowser
 
 from . import __version__
+from . import memory
 from .cli import setup_local
 from .core import ID
 from .files import atomic_write, json_bytes, read_json
+from .onboarding import PAUSE_FILE as PAUSE_STATE, pause, resume
 from .storage import normalize_config
 
 WEB = Path(__file__).with_name("web")
@@ -24,16 +26,129 @@ ASSETS = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascri
           "/style.css": ("style.css", "text/css")}
 
 
+def _safe_url(url):
+    try:
+        parts = urlsplit(url)
+        if not parts.scheme or not parts.hostname:
+            return None
+        host = f"[{parts.hostname}]" if ":" in parts.hostname else parts.hostname
+        netloc = f"{host}:{parts.port}" if parts.port else host
+        return urlunsplit((parts.scheme, netloc, parts.path, "", ""))
+    except ValueError:
+        return None
+
+
+def _same_path(left, right):
+    if not left or not right:
+        return False
+    try:
+        return os.path.normcase(str(Path(left).resolve())) == os.path.normcase(str(Path(right).resolve()))
+    except OSError:
+        return left == right
+
+
+def _read_autosync(home):
+    path = home / "autosync.json"
+    if not path.exists():
+        return {"status": "none", "directory": None, "name": None, "exists": False}
+    try:
+        if path.is_symlink() or not path.is_file():
+            return {"status": "invalid", "directory": None, "name": None, "exists": False}
+        data = read_json(path)
+        raw = data.get("directory") if isinstance(data, dict) else None
+        if not isinstance(raw, str) or not raw.strip():
+            return {"status": "invalid", "directory": None, "name": None, "exists": False}
+        target = Path(raw)
+        if not target.is_absolute():
+            return {"status": "invalid", "directory": None, "name": None, "exists": False}
+        exists = target.is_dir()
+        return {
+            "status": "configured" if exists else "missing",
+            "directory": str(target),
+            "name": target.name or str(target),
+            "exists": exists,
+        }
+    except (OSError, ValueError, TypeError):
+        return {"status": "invalid", "directory": None, "name": None, "exists": False}
+
+
+def _storage_status(home, demo=False, config=None):
+    if demo:
+        return {
+            "demo": True,
+            "provider": "directory",
+            "local_only": True,
+            "shared_target": None,
+            "manual_differs": False,
+            "autosync": {"status": "none", "directory": None, "name": None, "exists": False},
+        }
+    if config is None:
+        config = normalize_config(read_json(home / "config.json"))
+    provider = config["provider"]
+    options = config.get("options", {})
+    autosync = _read_autosync(home)
+    default_root = (home / "library").resolve()
+    shared_target = None
+    is_default_local = False
+    if provider == "directory":
+        root_raw = options.get("root")
+        try:
+            root_path = Path(root_raw).resolve()
+            is_default_local = _same_path(root_path, default_root)
+            if not is_default_local:
+                shared_target = str(root_path)
+        except (OSError, TypeError, ValueError):
+            shared_target = str(root_raw) if root_raw else None
+    elif provider == "webdav":
+        url = options.get("url")
+        if isinstance(url, str) and url.strip():
+            shared_target = _safe_url(url)
+    manual_differs = bool(shared_target) and not (
+        provider == "directory" and autosync["directory"] and _same_path(shared_target, autosync["directory"])
+    )
+    return {
+        "demo": False,
+        "provider": provider,
+        "local_only": is_default_local and autosync["status"] == "none",
+        "shared_target": shared_target,
+        "manual_differs": manual_differs,
+        "autosync": autosync,
+    }
+
+
+def _memory_paused(home):
+    try:
+        return memory.policy(home)["mode"] == "manual"
+    except (OSError, ValueError):
+        return False
+
+
+def _set_memory_paused(home, paused):
+    if paused:
+        pause(home)
+    elif (home / PAUSE_STATE).exists():
+        resume(home)
+    else:
+        current = memory.policy(home)
+        if current["mode"] == "manual":
+            memory.set_policy(home, "auto", True, current["kinds"] or list(memory.KINDS))
+
+
 def snapshot(client, demo=False):
     records = reversed(client.indexed_notes().values())
     config = normalize_config(read_json(client.home / "config.json"))
+    privacy = {"local_only_projects": [], "excluded_projects": [], "mute_until": 0.0} if demo else memory.read_privacy(client.home)
     return {"version": __version__, "items": sorted(records, key=lambda n: n["date"], reverse=True),
             "status": client.status(), "provider": config["provider"],
-            "library": client.home.name, "demo": demo}
+            "library": client.home.name, "demo": demo, "candidates": memory.candidates(client),
+            "paused": _memory_paused(client.home), "privacy": privacy,
+            "storage": _storage_status(client.home, demo, config)}
 
 
 def update(client, data):
     action = data.get("action")
+    if action in ("approve", "discard"):
+        return memory.review(client, data["id"], action == "approve")
     if action == "sync":
         return client.sync()
     if action == "refresh":
@@ -56,6 +171,7 @@ def update(client, data):
 
 
 def settings(server, data):
+    from .agent_plugin import hook_status
     from .service import runtime
     from .updates import supported, upgrade
 
@@ -63,6 +179,14 @@ def settings(server, data):
     action = data["action"]
     if server.demo and action != "settings":
         raise ValueError("演示模式不能修改本机设置")
+    if action == "memory-pause":
+        paused = data.get("paused")
+        if not isinstance(paused, bool):
+            raise ValueError("设置值无效")
+        _set_memory_paused(home, paused)
+    if action == "memory-settings":
+        memory.set_policy(home, data["mode"], data["recall"], data["kinds"])
+        (home / PAUSE_STATE).unlink(missing_ok=True)
     if action == "stop":
         if not server.background:
             raise ValueError("请在前台按 Ctrl+C 退出")
@@ -87,7 +211,11 @@ def settings(server, data):
             atomic_write(prefs, json_bytes(value))
         else:
             raise ValueError("此安装不支持该设置")
+    pol = memory.policy(home)
     return {"version": __version__, "background": server.background,
+            "memory": {**pol, "paused": pol["mode"] == "manual",
+                       "hooks": not server.demo and hook_status(home) == "configured"},
+            "storage": _storage_status(home, server.demo),
             "automatic": bool(prefs and prefs.exists() and read_json(prefs) is True),
             "supported": supported() and server.background, "demo": server.demo}
 
@@ -139,7 +267,7 @@ class Handler(BaseHTTPRequestHandler):
                 from .updates import installation_id
                 result = {"status": "running", "port": self.server.server_port, "version": __version__,
                           "pid": os.getpid(), "installation_id": installation_id()}
-            elif action in ("settings", "preferences", "stop", "check-update", "install-update"):
+            elif action in ("settings", "preferences", "memory-settings", "memory-pause", "stop", "check-update", "install-update"):
                 with self.server.management:
                     result = settings(self.server, data)
             elif action == "list":

@@ -97,11 +97,13 @@ def _read_candidate(args):
 
 
 def _configure_clients(args):
-    from .agent_plugin import CLIENT_CONFIGS, configure_agent, mcp_available
+    from .agent_plugin import CLIENT_CONFIGS, configure_agent, configure_hooks, mcp_available
 
     install = args.action == "agent-install"
     available = mcp_available()
     home = args.home.resolve()
+    if args.hooks and (args.client != ["antigravity"] or not args.writable):
+        raise ValueError("--hooks 仅支持单独指定 antigravity --writable")
 
     def apply(preview):
         results = {}
@@ -109,7 +111,11 @@ def _configure_clients(args):
             try:
                 results[name] = configure_agent(
                     Path.home() / CLIENT_CONFIGS[name], home, writable=args.writable,
-                    artifact_directory=args.artifact_directory, remove=not install, preview=preview)
+                    artifact_directory=args.artifact_directory, remove=not install, preview=preview,
+                    smart=args.hooks)
+                if args.hooks:
+                    results[name]["hooks"] = configure_hooks(
+                        Path.home() / ".gemini/config/hooks.json", home, remove=not install, preview=preview)
             except (OSError, ValueError) as error:
                 raise ValueError(f"{name} 配置失败，{error}") from error
         return results
@@ -153,11 +159,19 @@ def _doctor(home, check_sync):
 def main():
     from .agent_plugin import CLIENT_CONFIGS
 
-    parser = argparse.ArgumentParser(prog="cloudmem", description="CloudMem 个人记忆库",
-                                     epilog='快速开始 cloudmem setup → cloudmem remember "内容" → cloudmem recall "关键词"')
+    parser = argparse.ArgumentParser(
+        prog="cloudmem", description="CloudMem 个人记忆库",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog="""更多命令（运行 cloudmem 命令名 --help 查看用法）
+  客户端    agent-install · agent-uninstall · agent-status · agent-plugin · chatgpt-plugin
+  接口      mcp · mcp-config · dsh-install · dsh-uninstall · dsh-patch
+  存储      init · providers · copy-to · login · mobile
+  审核      memory-settings · candidates · approve · discard
+
+首次接入用 cloudmem connect，体验示例用 cloudmem ui --demo。""")
     parser.add_argument("--version", action="version", version=f"CloudMem {__version__}")
     parser.add_argument("--home", type=Path, default=Path(os.environ.get("CLOUDMEM_HOME", Path.home() / ".cloudmem")))
-    sub = parser.add_subparsers(dest="action", required=True)
+    sub = parser.add_subparsers(dest="action", required=True, title="常用命令", metavar="命令")
     setup = sub.add_parser("setup", help="初始化独立资料库，已有配置保持不变")
     setup.add_argument("--directory", type=Path)
     ui = sub.add_parser("ui", help="在本机打开记忆管理界面")
@@ -173,23 +187,51 @@ def main():
     target = upgrade.add_mutually_exclusive_group()
     target.add_argument("--to", metavar="VERSION", help="仅在最新正式版仍为该版本时安装")
     target.add_argument("--check", action="store_true", help="只检查，不安装")
-    mcp_config = sub.add_parser("mcp-config", help="输出 MCP stdio 客户端配置")
-    agent_plugin = sub.add_parser("agent-plugin", help="生成开放规范的 Agent 插件目录（MCP + SKILL.md，兼容 Antigravity 等）")
+    mcp_config = sub.add_parser("mcp-config", description="输出 MCP stdio 客户端配置")
+    agent_plugin = sub.add_parser("agent-plugin", description="生成开放规范的 Agent 插件目录（MCP + SKILL.md，兼容 Antigravity 等）")
     agent_plugin.add_argument("--out", type=Path, required=True)
     agent_plugin.add_argument("--cli-only", action="store_true", help="仅在输出目录生成 CLI 版 SKILL.md，无需 MCP")
-    agent_status = sub.add_parser("agent-status", help="检查 MCP 依赖、资料库与客户端配置")
+    agent_status = sub.add_parser("agent-status", description="检查 MCP 依赖、资料库与客户端配置")
     agent_status.add_argument("client", nargs="?", choices=CLIENT_CONFIGS)
     agent_status.add_argument("--verify", action="store_true", help="通过当前 Python 启动只读 MCP 并验证工具列表")
     agent_commands = [mcp_config, agent_plugin]
     for action, label in (("agent-install", "添加"), ("agent-uninstall", "移除")):
-        agent = sub.add_parser(action, help=label + "一个或多个客户端的用户级 MCP 配置")
+        agent = sub.add_parser(action, description=label + "一个或多个客户端的用户级 MCP 配置")
         agent.add_argument("client", nargs="+", choices=CLIENT_CONFIGS)
         agent.add_argument("--dry-run", action="store_true", help="只检查配置和依赖，不建库或写文件")
+        agent.add_argument("--hooks", action="store_true", help="同时配置 Antigravity 智能记忆，需 --writable")
         agent_commands.append(agent)
     for command in agent_commands:
         command.add_argument("--writable", action="store_true", help="显式允许保存、同步及删除，默认只读")
         command.add_argument("--artifact-directory", type=Path)
-    copy = sub.add_parser("copy-to", help="预览跨后端复制，保留原库和原配置")
+    connect = sub.add_parser("connect", help="发现并接入本机 AI 客户端（写入前确认）")
+    connect.add_argument("clients", nargs="*", metavar="client",
+                         help="可选：antigravity、dsh、claude、cursor、gemini、codex")
+    connect.add_argument("--client", dest="client_options", action="append", nargs="+", help=argparse.SUPPRESS)
+    connect.add_argument("--yes", "-y", action="store_true", help="已获明确授权的 Agent 跳过交互确认")
+    connect.add_argument("--dry-run", action="store_true", help="只预览发现与配置计划，不写文件、不建库")
+    connect.add_argument("--workspace", action="append", type=Path,
+                         help="可选：显式指定 Antigravity 工作区（写入该工作区 .agents 配置）")
+    connect.add_argument("--dsh-home", type=Path,
+                         help="可选：显式指定 DSH 配置目录（默认 DSH_HOME 或 ~/.dsh）")
+    connect.add_argument("--profile", "--dsh-profile", dest="profile",
+                         help="可选：显式指定 DSH profile（如 web、desktop、headless）")
+    connect.add_argument("--headless", action="store_true", help="可选：显式使用 DSH headless profile")
+    connect.add_argument("--headless-config", type=Path,
+                         help="可选：显式指定 headless 配置目录（DSH 配置目录或 profile 目录）")
+    connect.add_argument("--directory", type=Path,
+                         help="可选：为新库或默认本机库绑定专用共享目录并授权自动同步")
+    connect.add_argument("--autosync", action="store_true", help=argparse.SUPPRESS)
+    connect.add_argument("--artifact-directory", type=Path, help="可选：允许附件写入的已存在目录")
+    connect.add_argument("--pause", action="store_true", help=argparse.SUPPRESS)
+    connect.add_argument("--resume", action="store_true", help=argparse.SUPPRESS)
+    pause = sub.add_parser("pause", aliases=["disable"], help="简易暂停自动记忆与自动同步")
+    pause.add_argument("--dry-run", action="store_true", help="只预览，不修改")
+    pause.add_argument("--yes", action="store_true", help=argparse.SUPPRESS)
+    resume = sub.add_parser("resume", aliases=["enable"], help="恢复暂停前的记忆策略与自动同步")
+    resume.add_argument("--dry-run", action="store_true", help="只预览，不修改")
+    resume.add_argument("--yes", action="store_true", help=argparse.SUPPRESS)
+    copy = sub.add_parser("copy-to", description="预览跨后端复制，保留原库和原配置")
     copy.add_argument("destination", type=Path, help="已初始化的新资料库 home")
     copy.add_argument("--apply", action="store_true", help="复制所有已发布版本、附件和撤回标记")
     init = sub.add_parser("init")
@@ -199,12 +241,12 @@ def main():
     alternatives.add_argument("--command", nargs=argparse.REMAINDER)
     alternatives.add_argument("--options-file", type=Path)
     sub.add_parser("providers")
-    login = sub.add_parser("login", help="打开中国移动云盘官方个人授权流程")
+    login = sub.add_parser("login", description="打开中国移动云盘官方个人授权流程")
     login.add_argument("provider", choices=["mobile"])
     login.add_argument("--skill-root", type=Path, help="使用已有的官方授权组件目录")
     login.add_argument("--profile")
     login.add_argument("--host-scope", action="store_true", help="兼容旧版，按宿主身份检查或登录")
-    mobile = sub.add_parser("mobile", help="通过官方其他身份手动传输本地目录库的快照")
+    mobile = sub.add_parser("mobile", description="通过官方其他身份手动传输本地目录库的快照")
     mobile.add_argument("--profile")
     actions = mobile.add_subparsers(dest="operation", required=True)
     actions.add_parser("init", help="查询或申请创建 CloudMem 目录")
@@ -213,33 +255,48 @@ def main():
     actions.add_parser("pull", help="下载指定快照并合并，包含撤回记录").add_argument("filename")
     actions.add_parser("confirm", help="确认并执行指定写计划").add_argument("plan_id")
     login.add_argument("--status", action="store_true", help="只检查本机授权凭据状态")
-    dsh = sub.add_parser("dsh-patch", help="输出 DSH 插件配置")
+    dsh = sub.add_parser("dsh-patch", description="输出 DSH 插件配置")
     dsh.add_argument("--artifact-directory", type=Path)
     dsh.add_argument("--out", type=Path)
-    dsh_install = sub.add_parser("dsh-install", help="向 DSH profile 注册 CloudMem")
+    dsh_install = sub.add_parser("dsh-install", description="向 DSH profile 注册 CloudMem")
     dsh_install.add_argument("--artifact-directory", type=Path)
-    dsh_uninstall = sub.add_parser("dsh-uninstall", help="从 DSH profile 移除 CloudMem 配置")
+    for command in (dsh, dsh_install):
+        command.add_argument("--smart", action="store_true", help="启用智能记忆，授权共享目录后自动同步")
+    dsh_uninstall = sub.add_parser("dsh-uninstall", description="从 DSH profile 移除 CloudMem 配置")
     for command in (dsh_install, dsh_uninstall):
         command.add_argument("--dsh-home", type=Path, default=Path(os.environ.get("DSH_HOME", Path.home() / ".dsh")))
         command.add_argument("--profile", default="web")
-    desktop = sub.add_parser("chatgpt-plugin", help="生成 ChatGPT 桌面本地插件目录")
+    desktop = sub.add_parser("chatgpt-plugin", description="生成 ChatGPT 桌面本地插件目录")
     desktop.add_argument("--out", type=Path, required=True)
     desktop.add_argument("--artifact-directory", type=Path)
-    mcp = sub.add_parser("mcp", help="通过 stdio 提供 CloudMem 工具")
+    mcp = sub.add_parser("mcp", description="通过 stdio 提供 CloudMem 工具")
     mcp.add_argument("--read-only", action="store_true")
+    mcp.add_argument("--smart", action="store_true", help="为受信任的客户端提供自动记忆工具")
     mcp.add_argument("--artifact-directory", type=Path)
+    sub.add_parser("antigravity-hook", description="处理 Antigravity 的 PreInvocation 事件")
+    sub.add_parser("claude-hook", description="处理 Claude Code 的 UserPromptSubmit 事件")
+    sub.add_parser("memory-turn", description="处理智能体的一轮输入（标准输入 JSON）")
+    sub.add_parser("memory-suggest", description="提出本机候选记忆（标准输入 JSON）")
+    sub.add_parser("candidates", description="查看本机待审核的记忆")
+    for action in ("approve", "discard"):
+        sub.add_parser(action, description="确认或丢弃本机候选记忆").add_argument("id")
+    prefs = sub.add_parser("memory-settings", description="查看或调整智能记忆策略")
+    prefs.add_argument("--mode", choices=["manual", "smart", "auto"])
+    prefs.add_argument("--recall", action=argparse.BooleanOptionalAction)
+    prefs.add_argument("--kinds", nargs="*", help="允许的记忆类别")
     remember = sub.add_parser("remember", help="直接记录文本，或从文件、管道接收归档 JSON")
     inputs = remember.add_mutually_exclusive_group()
-    inputs.add_argument("text", nargs="?", help="保存为本地已确认记录，最多 440 字")
+    inputs.add_argument("text", nargs="?", help="保存为本地已确认记录，最多 1000 字")
     inputs.add_argument("--file", type=Path, help="归档 JSON 文件")
     remember.add_argument("--topic", help="文本的主题，默认随记")
     remember.add_argument("--title", help="文本的标题，默认取首行前 40 字")
     remember.add_argument("--attach", action="append", default=[], help="文本的附件路径，可重复，最多五个")
     remember.add_argument("--replace-current", action="store_true",
                           help="将明确更正关联到唯一同名的已确认决定")
-    forget = sub.add_parser("forget", help="删除一条归档并发布删除标记")
+    forget = sub.add_parser("forget", help="删除指定版本，共享记录在下次同步时撤回")
     forget.add_argument("id")
     forget.add_argument("--source")
+    forget.add_argument("--autosync", action="store_true", help=argparse.SUPPRESS)
     doctor = sub.add_parser("doctor", help="检查当前资料库、本地索引和 DSH 插件文件")
     doctor.add_argument("--check-sync", action="store_true", help="只读检查共享存储的变更目录")
     sub.add_parser("status", help="查看记录数和待发布变更")
@@ -282,6 +339,39 @@ def main():
             value = agent_status(args.home, args.client, verify=args.verify)
         elif args.action in {"agent-install", "agent-uninstall"}:
             value = _configure_clients(args)
+        elif args.action == "connect":
+            from .onboarding import connect, pause, resume
+
+            if args.pause and args.resume:
+                raise ValueError("--pause 与 --resume 不能同时使用")
+            if args.autosync and args.directory is None:
+                raise ValueError("--autosync 需要搭配 --directory")
+            if args.pause:
+                value = pause(args.home, dry_run=args.dry_run)
+            elif args.resume:
+                value = resume(args.home, dry_run=args.dry_run)
+            else:
+                value = connect(
+                    args.home,
+                    clients=[*(args.clients or []), *(args.client_options or [])],
+                    workspaces=args.workspace or [],
+                    dsh_home=args.dsh_home,
+                    profile=args.profile,
+                    headless=args.headless,
+                    headless_config=args.headless_config,
+                    directory=args.directory,
+                    yes=args.yes,
+                    dry_run=args.dry_run,
+                    artifact_directory=args.artifact_directory,
+                )
+        elif args.action in {"pause", "disable"}:
+            from .onboarding import pause
+
+            value = pause(args.home, dry_run=args.dry_run)
+        elif args.action in {"resume", "enable"}:
+            from .onboarding import resume
+
+            value = resume(args.home, dry_run=args.dry_run)
         elif args.action == "copy-to":
             from .transfer import copy_library
 
@@ -343,8 +433,35 @@ def main():
         elif args.action == "mcp":
             from .mcp_server import create_server
 
-            create_server(args.home, args.artifact_directory, read_only=args.read_only).run(transport="stdio")
+            create_server(args.home, args.artifact_directory, read_only=args.read_only,
+                          smart=args.smart).run(transport="stdio")
             return
+        elif args.action == "antigravity-hook":
+            from .memory import antigravity_hook
+            value = antigravity_hook(args.home, sys.stdin.buffer.read(1024 * 1024 + 1))
+        elif args.action == "claude-hook":
+            from .memory import claude_hook
+            value = claude_hook(args.home, sys.stdin.buffer.read(1024 * 1024 + 1))
+        elif args.action in ("memory-turn", "memory-suggest", "memory-settings", "candidates", "approve", "discard"):
+            from . import memory
+            client = CloudMem(args.home)
+            if args.action == "memory-settings":
+                value = memory.policy(client.home)
+                changes = {k: getattr(args, k) for k in value if getattr(args, k) is not None}
+                if changes:
+                    value = memory.set_policy(client.home, **{**value, **changes})
+            elif args.action == "candidates":
+                value = {"candidates": memory.candidates(client)}
+            elif args.action in ("approve", "discard"):
+                value = memory.review(client, args.id, args.action == "approve")
+            else:
+                data = json.loads(_read_stdin_bytes("请传入 JSON"))
+                if args.action == "memory-turn":
+                    value = memory.turn(client, data["prompt"], data.get("source", "DSH"), data.get("cwd", ""))
+                else:
+                    value = memory.suggest(client, data["kind"], data["topic"], data["title"],
+                                           data["summary"], source=data.get("source", "DSH"),
+                                           files=data.get("files"))
         elif args.action == "dsh-uninstall":
             from .dsh_install import uninstall_patch
 
@@ -352,6 +469,8 @@ def main():
         elif args.action in {"dsh-patch", "dsh-install"}:
             plugin = Path(__file__).with_name("dsh-plugin.mjs").resolve().as_uri()
             config = {"home": str(args.home.resolve()), "python": sys.executable}
+            if args.smart:
+                config["smart"] = True
             if args.artifact_directory:
                 config["artifactDirectory"] = str(args.artifact_directory.resolve())
             value = [{"insert": [{"id": "cloudmem", "name": plugin, "config": config}]}]
@@ -388,9 +507,29 @@ def main():
                 )
             elif args.action == "forget":
                 value = client.forget(args.id, args.source or "CLI")
+                if args.autosync:
+                    from .memory import autosync_forget
+                    value = autosync_forget(client, value)
             else:
                 value = client.open(args.id, args.attachment, args.out)
-        sys.stdout.buffer.write(json_bytes(value) + b"\n")
+        if args.action in {"connect", "pause", "resume"} and sys.stdout.isatty():
+            if value.get("summary_card"):
+                print(value["summary_card"])
+            else:
+                print(value.get("message") or value["status"])
+                for line in value.get("restart_instructions", []):
+                    print(line)
+                for warning in value.get("warnings", []):
+                    print(warning)
+                if value.get("restart_required") and value.get("ready"):
+                    print(value["handoff"])
+                if value.get("preview") or value.get("status") == "preview":
+                    for name, info in value.get("clients", {}).items():
+                        print(name, info.get("config") or info.get("patch") or info["status"])
+                    if value.get("directory"):
+                        print("共享目录", value["directory"])
+        else:
+            sys.stdout.buffer.write(json_bytes(value) + b"\n")
     except (OSError, ValueError, TypeError, KeyError, ImportError, sqlite3.Error, subprocess.SubprocessError) as error:
         sys.stderr.buffer.write((str(error) + "\n").encode("utf-8"))
         sys.exit(1)

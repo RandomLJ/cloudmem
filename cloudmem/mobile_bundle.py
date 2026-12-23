@@ -29,8 +29,8 @@ def export_snapshot(client, folder, library):
         if not acquired:
             raise OSError("同步进行中，请稍后重试")
         client.sync_drive(0)
-        rows = client.rows()
-        markers = client.tombstone_rows()
+        rows = [row for row in client.rows() if not row[0].get("local_only")]
+        markers = [row for row in client.tombstone_rows() if not row[0].get("local_only")]
         if not rows and not markers:
             raise ValueError("资料库为空")
         tmp = Path(scratch) / "snapshot.zip"

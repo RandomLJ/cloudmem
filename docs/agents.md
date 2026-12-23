@@ -1,14 +1,42 @@
-# Agent handoff
+# Agent setup and handoff
 
-## Choose an interface
+## Quick connect (development branch)
 
-For agents with a terminal, install the package with `python -m pip install .` from a checkout in an activated virtual environment. Use `cloudmem setup` once and `cloudmem doctor` to check the home, interpreter, installation type and optional MCP dependency. No running Web UI is required.
+> **Release boundary:** `cloudmem connect` and automatic five-category local memory live on the **development branch** (installed from a local source checkout). Stable release `v0.6.0` uses the `[desktop]` extra for MCP and manual setup only.
 
-Generate a CLI-only skill with `cloudmem agent-plugin --cli-only --out .agents/skills/cloudmem`. Choose a skill directory that the host loads. This writes only `SKILL.md`, with absolute paths for the current machine. Regenerate it after changing interpreters or moving libraries. Its default read-only instructions are guidance for the agent. Shell permissions are enforced by the host.
+In a Python 3.10+ virtual environment, install from the checkout and inspect the plan.
 
-## Install a user-level MCP server
+```sh
+python -m pip install ".[mcp,dsh]"
+cloudmem connect --dry-run
+cloudmem connect
+```
 
-Install `python -m pip install ".[mcp]"` from a checkout. The older `desktop` extra is an alias for MCP. These paths follow the [Antigravity](https://antigravity.google/docs/settings/), [Cursor](https://cursor.com/guides/coding-agent-mcp) and [Gemini CLI](https://geminicli.com/docs/tools/mcp-server/) configuration guides.
+Select clients by name, for example `cloudmem connect claude cursor`. Restart clients after accepting the plan. The local checks verify configuration and exercise SQLite. They cannot verify that the model invoked a tool.
+
+| Name | What connect configures |
+| --- | --- |
+| antigravity | Writable MCP and PreInvocation hook |
+| dsh | Smart plugin for the selected DeepSeek Harness profile |
+| claude | Writable MCP in `~/.claude.json` and UserPromptSubmit hook in `~/.claude/settings.json` |
+| cursor | Writable MCP and `~/.cursor/rules/cloudmem.mdc` |
+| gemini | Writable MCP in `~/.gemini/settings.json` |
+| codex | CLI skill at `~/.codex/skills/cloudmem/SKILL.md` |
+
+Only the first three use CloudMem turn hooks. Rules and skills depend on the client loading them. Existing memory policies and review queues are preserved.
+
+### Local use and sharing
+
+- New libraries save model suggestions as drafts. Progress and summaries roll forward by topic. Other drafts roll forward by category, topic and title. Explicit decisions and preferences can be recorded directly.
+- Hooks process current input. They can inject matching records and up to three preferences into the model context. Say “这次聊天不要记录” to mute automatic memory for the entire library for two hours, or “恢复记录” to end the mute. For an indefinite pause use `cloudmem pause` and `cloudmem resume`.
+- Say “这个项目不要同步” in the project directory to keep future records with that topic local. Topic matching is approximate. Existing shared copies remain. Use separate homes and stores for confidential work.
+- `cloudmem connect --directory <dedicated-folder>` can join an existing CloudMem directory or create an empty one. Binding a default local library publishes eligible history and attachments after approval. Other storage changes require [migration](migration.md).
+- Smart suggestions can include up to five output files from the client process working directory. Use `--artifact-directory` to restrict access to a dedicated folder. Files are copied when attached. No file watcher runs. Legacy review mode accepts text only.
+- Deleting via a smart agent publishes a withdrawal when authorized auto-sync is active. Manual changes can pause automatic publication until you review the queue and sync.
+
+### Manual MCP setup
+
+Install from a checkout with `python -m pip install ".[mcp]"` (the older `desktop` extra is an alias for MCP). These user-level paths follow the [Antigravity](https://antigravity.google/docs/settings/), [Cursor](https://cursor.com/guides/coding-agent-mcp), and [Gemini CLI](https://geminicli.com/docs/tools/mcp-server/) configuration guides.
 
 | Client | Run once | Configuration |
 | --- | --- | --- |
@@ -16,28 +44,57 @@ Install `python -m pip install ".[mcp]"` from a checkout. The older `desktop` ex
 | Cursor | `cloudmem agent-install cursor` | `~/.cursor/mcp.json` |
 | Gemini CLI | `cloudmem agent-install gemini` | `~/.gemini/settings.json` |
 
-You can pass several client names in one command. All targets are checked for conflicts before writing. A later I/O failure can leave some clients configured. Rerun the same command after resolving the error.
+You can pass several client names in one command. All targets are checked for conflicts before writing; if a later I/O error occurs, fix the error and rerun the same command.
 
-~~~sh
+```sh
 cloudmem agent-install cursor gemini --dry-run
 cloudmem agent-install cursor gemini
 cloudmem agent-status
 cloudmem agent-status cursor --verify
-~~~
+```
 
-A preview works without MCP and reports the dependency command if missing. Status checks configuration without executing client-provided commands. Verification starts a fresh read-only stdio server with the current interpreter and checks its tool list. With a named client the configured Python and library must also match. A successful probe does not demonstrate that the host loaded the tools. Restart it and confirm inside the client.
+- `--dry-run` previews target paths even before MCP is installed.
+- `agent-status` inspects configuration without executing commands read from client files. `--verify` starts a fresh read-only stdio server with the current Python interpreter and checks its tool list (`recall`, `read_record`). A passing probe does not prove the host loaded the tools—restart the client and confirm inside it.
+- Close the client before editing settings and back up custom settings privately. The installer formats strict JSON, preserves unrelated keys, refuses conflicting entries, and creates the default library on first install if needed.
+- Use `cloudmem agent-uninstall cursor` to remove a matching entry. To change libraries or permissions, uninstall with the original Python, `--home`, and flags, then reinstall.
+- `agent-install` is read-only by default. Adding `--writable` grants save, sync, **and deletion**. File access also requires `--artifact-directory <existing-dir>`.
+- User-level settings apply to all workspaces. For project-specific use, copy the output of `cloudmem mcp-config` into private project settings and keep absolute paths out of Git.
+- For [ChatGPT desktop Work](chatgpt-desktop.md), generate a local marketplace with `cloudmem chatgpt-plugin --out ./cloudmem-desktop` and approve it in the host.
 
-Close the client before editing settings. Back up custom settings privately. The installer reformats strict JSON, preserves other keys and refuses ambiguous or conflicting entries. Use `--dry-run` to preview the target. On first install the default library is created if needed. Reopen the client, approve the server if prompted, and check for `recall` and `read_record`. Installation does not enable automatic recall or conversation recording.
+## CLI-only use and open `SKILL.md` plugin
 
-Use `cloudmem agent-uninstall cursor` to remove a matching entry. To change libraries or permissions, uninstall with the original Python, home and flags, then reinstall. For example, `cloudmem --home ./work agent-install cursor --writable` grants save, sync **and deletion**. File access also requires `--artifact-directory` with an existing directory. User-level settings apply to all workspaces. For project-specific use, copy just the output of `mcp-config` into private project settings. Keep absolute paths out of Git.
+For agents with terminal access, `python -m pip install .` (standard library only), `cloudmem setup`, and `cloudmem doctor` are enough—no running Web UI or MCP server is required.
 
-For [ChatGPT desktop Work](chatgpt-desktop.md), generate a local marketplace and approve it in the host. For DSH use `cloudmem setup` followed by `cloudmem dsh-install --profile desktop` if your profile is named desktop. DSH can publish automatically. Use a disposable home for the walkthrough below.
+```sh
+cloudmem --home ./b mcp-config
+cloudmem --home ./b mcp-config --writable --artifact-directory ./artifacts
+cloudmem --home ./b agent-plugin --out ./cloudmem-plugin
+cloudmem --home ./b agent-plugin --out ./cloudmem-plugin-rw --writable --artifact-directory ./artifacts
+cloudmem --home ./b agent-plugin --cli-only --out .agents/skills/cloudmem
+```
 
-Use a fresh directory outside the repository for this walkthrough. Install CloudMem from the source root first with `python -m pip install ".[mcp,dsh]"`. Make the same Python available to each client.
+Choose **one** output mode:
 
-## Two independent indexes
+- **MCP-only hosts:** Merge `mcp-config` into the client's MCP configuration without replacing other entries.
+- **Open plugin / skill hosts:** Point the host (such as `~/.gemini/config/plugins/cloudmem` or `.agents/skills/cloudmem/` for Claude Code, Codex, Cursor, or Gemini CLI) at an `agent-plugin` bundle. `--cli-only` writes only `SKILL.md` with absolute paths for the current machine; regenerate it after moving libraries or changing interpreters. Read-only skill instructions are guidance for the agent—shell permissions are enforced by the host.
+- **Tools exposed:** Read-only MCP exposes `recall` and `read_record`. Writable MCP adds `remember`, `sync`, and `forget`, plus `download_attachment` when `--artifact-directory` is set.
+- **Query tips:** Explicit `recall` returns up to 3 distinct matching decisions by default (`--limit 1..10` on CLI or `limit` in MCP/DSH tools). Use `cloudmem list [--topic Aurora]` to browse active decisions and topics when keywords miss. Pass `--refresh` (or `refresh: true`) when you need the latest shared record; if a refresh fails, cached records are marked accordingly. When a conflict is flagged, open `cloudmem ui` to compare versions before resolving.
+- **Two machines:** Replace a local shared directory with the same dedicated [WebDAV collection](webdav-validation.md) and initialize separate local homes. Do not copy an index between devices.
 
-Run these commands in the walkthrough directory. Use absolute paths when agents work in different directories.
+## Manual controls and legacy compatibility
+
+New users connecting with `cloudmem connect` do not need these commands. Keep them for manual control, troubleshooting, or existing libraries:
+
+- **Pause or inspect per-library memory policy:** Use `cloudmem memory-settings` to inspect the current library's policy, or `cloudmem memory-settings --mode manual` to pause automatic turn handling while keeping explicit tools. Settings are per library (`memory.json`).
+- **Existing legacy candidates:** Libraries created before the new default may still have local candidates in `candidates.db`. Review them in `cloudmem ui` or manage them with `cloudmem candidates`, `cloudmem approve ID`, and `cloudmem discard ID`. Candidate files stay local plaintext outside the shared index, automatic recall, copy operations, and mobile snapshots.
+- **Manual Antigravity hook binding:** `cloudmem agent-install antigravity --writable --hooks` adds the `cloudmem` PreInvocation handler to `~/.gemini/config/hooks.json` (accessible via `python -I -m cloudmem`). Remove with `cloudmem agent-uninstall antigravity --writable --hooks`.
+- **Manual DSH binding:** Use `cloudmem dsh-install --profile <name>` (default `web`, pass `--dsh-home` if custom, add `--smart` to use the library’s memory and sharing policy), `cloudmem dsh-uninstall --profile <name>`, or `cloudmem dsh-patch --out ./overlay.json` for a temporary overlay. Legacy DSH installations without `--smart` retain automatic publication.
+
+## Manual two-client walkthrough (disposable homes)
+
+Use a fresh directory outside the repository so you do not alter your daily library. Install from the checkout first with `python -m pip install ".[mcp,dsh]"` and make the same Python available to each client. Use absolute paths when agents work in different directories.
+
+### 1. Seed a record from DSH
 
 ```sh
 cloudmem --home ./a setup --directory ./shared
@@ -46,49 +103,32 @@ cloudmem --home ./a dsh-patch --out ./overlay.json
 dsh headless --patch ./overlay.json "Use cloudmem_remember to save topic Aurora, title Launch plan, state confirmed, summary Build CM-826 at 19:42 UTC. Publish with cloudmem_sync."
 ```
 
-The patch is temporary. Check that the CLI can see your configured DSH account. To install persistently, see [DSH instructions](../README.zh-CN.md). Only grant write access to a trusted agent.
+The patch is temporary. Check that the CLI can see your configured DSH account, and only grant write access to a trusted agent.
 
-## Antigravity desktop
+### 2. Continue from Antigravity
 
-Open a fresh conversation. Ask the agent to use its terminal in the walkthrough directory and run
+Open a fresh conversation in the walkthrough directory and ask the agent to run:
 
 ```sh
 python -m cloudmem --home ./b recall Aurora --refresh
 ```
 
-Ask it to create `reply.json` as UTF-8 with topic Aurora, title QA handoff, state confirmed, source Antigravity and a summary containing the retrieved build and time plus a QA code of its choice. Check the requested commands before approving them.
+Ask it to write `reply.json` as UTF-8 with topic `Aurora`, title `QA handoff`, state `confirmed`, source `Antigravity`, and a summary containing the retrieved build and time plus a QA code of its choice. Review the commands before approving them:
 
 ```sh
 python -m cloudmem --home ./b remember --file reply.json
 python -m cloudmem --home ./b sync
 ```
 
-Back in a new DSH session, leave the expected code out of the prompt.
+For [Antigravity CLI print mode](https://antigravity.google/docs/cli/headless/), use a dedicated directory and allow only the exact `recall`, `remember`, `sync` commands and `reply.json`. Inspect published records from a second home rather than relying on exit code alone, and ask the receiving agent to return literal `source`, `title`, and `summary` fields.
+
+### 3. Verify in a fresh DSH session
+
+Leave the expected QA code out of the prompt:
 
 ```sh
 dsh headless --patch ./overlay.json "Only use cloudmem_recall with refresh true for QA handoff. Report the QA code, time, build and source."
 cloudmem --home ./a ui
 ```
 
-Inspect **当前记忆** in the UI. **刷新** reloads the local index. **同步资料库** publishes pending items and pulls remote changes. If either agent cannot run tools, diagnose with `cloudmem --home ./b doctor --check-sync`. A successful direct CLI call alone does not verify a host integration.
-
-## Antigravity CLI
-
-The same handoff works in [print mode](https://antigravity.google/docs/cli/headless/) with an authenticated CLI. Use a dedicated directory. Allow only the exact recall, remember and sync commands and the reply file for the session. Before relying on the result, inspect the published records from a second home. An agent process may exit successfully even when a tool was denied. Ask the receiving agent to return the literal source, title and summary fields.
-
-## MCP stdio and open `SKILL.md` plugin
-
-```sh
-cloudmem --home ./b mcp-config
-cloudmem --home ./b mcp-config --writable --artifact-directory ./artifacts
-cloudmem --home ./b agent-plugin --out ./cloudmem-plugin
-cloudmem --home ./b agent-plugin --out ./cloudmem-plugin-rw --writable --artifact-directory ./artifacts
-```
-
-Choose **one** output mode. For MCP-only hosts, merge `mcp-config` into the client's server configuration without replacing other entries. For hosts that support open plugin bundles and `SKILL.md` (such as Antigravity `~/.gemini/config/plugins/cloudmem`, or copying `skills/cloudmem/SKILL.md` into `.agents/skills/cloudmem/` for Claude Code, Codex, Cursor, or Gemini CLI), generate an `agent-plugin` bundle. Read-only exposes `recall` and `read_record`. Writable adds `remember`, `sync` and `forget`, plus `download_attachment` when `--artifact-directory` is set.
-
-Explicit `recall` returns up to 3 distinct matching decisions by default (pass `--limit 1..10` on the CLI or `limit` in MCP/DSH tools). Use `cloudmem --home ./b list [--topic Aurora]` to browse active decisions and topics when keyword phrasing misses.
-
-Ask for recall with refresh when you need the latest shared record. If freshness indicates a failure, the answer may use cached records. MCP remember queues locally, sync publishes all pending changes, and forget attempts to sync immediately. Search results have a size budget. When a conflict is flagged, open the dashboard to inspect every version before choosing a resolution.
-
-For two machines, replace the shared directory with the same dedicated [WebDAV collection](webdav-validation.md) and initialize separate local homes. Do not copy an index between devices.
+Inspect **当前记忆** in the UI. **刷新** reloads the local index; **同步资料库** publishes pending items and pulls remote changes. If either agent cannot run tools, diagnose with `cloudmem --home ./b doctor --check-sync`. A direct CLI call alone does not verify a host integration.

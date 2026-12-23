@@ -18,14 +18,44 @@ from .files import exclusive_lock, atomic_write, component, file_hash, json_byte
 from .storage import CHANGE_ID as ID, Drive, key_parts, load_drive
 
 
-SECRET = re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----|\bBearer\s+[\w.\-]{12,}|(?:api[_ -]?key|token|密码|验证码|密钥)\s*[:=：]\s*[\w.\-]{4,}|\b(?:sk-[\w\-]{16,}|AKIA[A-Z0-9]{16})\b", re.I)
+SECRET = re.compile(
+    r"-----BEGIN [A-Z ]*PRIVATE KEY-----|私钥|private\s+key|涉密|绝密|\.env(?:\b|\.)|"
+    r"\bBearer\s+[\w.\-]{12,}|"
+    r"(?:api[_ -]?key|access[_ -]?token|refresh[_ -]?token|auth[_ -]?token|token|secret|password|passwd|密码|验证码|口令|密钥|令牌)"
+    r"""["']?\s*(?:[:=：]|是|为)\s*\S{3,}|"""
+    r"\b(?:sk-[\w\-]{16,}|ghp_[A-Za-z0-9]{20,}|AKIA[A-Z0-9]{16})\b",
+    re.I,
+)
 VERSION_HISTORY = re.compile(r"上一版|上个版本|前一版|旧版|历史版本|版本(?:对比|演变)|为什么改|previous version|older version|version history", re.I)
-ATTACHMENT_QUERY = re.compile(r"附件|原件|架构图|图纸|源文件|attachment", re.I)
+ATTACHMENT_QUERY = re.compile(r"附件|原件|架构图|图纸|源文件|报告|方案文档|设计方案|文档|清单|表格|attachment|report|document", re.I)
+ISSUE_QUERY = re.compile(
+    r"(?:这个|这种|类似|同样|刚才)?(?:问题|报错|错误|异常|故障|情况|坑).{0,14}(?:之前|以前|上次|是不是|有没有|遇到|碰到|踩过|解决)|"
+    r"(?:之前|以前|上次).{0,12}(?:遇到|碰到|踩过|解决|处理)过",
+    re.I,
+)
+ARTIFACT_INTENT = re.compile(
+    r"(?:上次|上回|之前|刚才|最新|那份|那个|之前生成|上次生成).{0,14}(?:报告|方案|文档|文件|清单|表格|稿|附件)|"
+    r"(?:报告|方案|文档|文件|清单|表格).{0,8}(?:改一下|修改|完善|更新|优化|接着写|发我|在哪)",
+    re.I,
+)
 HISTORY = re.compile(r"上次|上回|以前|之前|当时|最新|最新版|此前|上个版本|last time|previous", re.I)
 FRESH = re.compile(r"最新|另一台|同步后|latest", re.I)
 PUBLIC_RELEASE = re.compile(r"(?:最新|latest).{0,80}(?:版本号|(?:版本|version).{0,12}(?:多少|发布|released)|(?:发布|release)(?:日期|时间|date))", re.I)
-RECALL_REQUEST = re.compile(r"还记得|是(?:怎么|如何)定的|后来.{0,8}(?:处理|解决|定的)|(?:帮我)?找(?:一下)?.{0,30}(?:结论|决定|记录|归档)", re.I)
-IGNORE = re.compile(r"上次|上回|以前|之前|当时|现在|刚刚|最新(?:版)?|此前|那个|这份|另外一台|另一台|是怎么定的|怎么(?:定|设计|做|说)的|怎么|是如何|如何|是什么|是什么样|是什么来着|来着|后来|还记得|帮我|一下|找一下|看看|记得|please|last time|previous|latest", re.I)
+RECALL_REQUEST = re.compile(r"还记得|是(?:怎么|如何)定的|后来.{0,8}(?:处理|解决|定的)|(?:帮我)?找(?:一下)?.{0,30}(?:结论|决定|记录|归档|文件|文档|方案|报告)", re.I)
+IGNORE = re.compile(
+    r"上次|上回|以前|之前|当时|现在|刚刚|最新(?:版)?|此前|那个|那份|这份|这个|这种|"
+    r"另外一台|另一台|是怎么定的|怎么(?:定|设计|做|说)的|怎么|是如何|如何|是什么|是什么样|是什么来着|来着|"
+    r"后来|还记得|帮我|麻烦|请把|一下|找一下|看看|改一下|改改|记得|是不是|有没有|遇到过|碰到过|"
+    r"接着|继续|往下|"
+    r"please|last time|previous|latest",
+    re.I,
+)
+GENERIC_PROJECT_TOKENS = {
+    "app", "src", "dev", "web", "api", "srv", "service", "services", "backend",
+    "frontend", "server", "client", "project", "projects", "repo", "main",
+    "work", "workspace", "workspaces", "code", "demo", "test", "tests",
+}
+SUMMARY_MAX = 1000
 MAX_ATTACHMENT = 100 * 1024 * 1024
 CONFIRMED = {"confirmed", "verified"}
 
@@ -36,7 +66,8 @@ def wants_refresh(query):
 
 def wants_recall(query):
     return bool(HISTORY.search(query) or VERSION_HISTORY.search(query)
-                or RECALL_REQUEST.search(query) or wants_refresh(query)) and not PUBLIC_RELEASE.search(query)
+                or RECALL_REQUEST.search(query) or ISSUE_QUERY.search(query)
+                or ARTIFACT_INTENT.search(query) or wants_refresh(query)) and not PUBLIC_RELEASE.search(query)
 
 
 def _word_matcher(word):
@@ -44,6 +75,61 @@ def _word_matcher(word):
         return lambda text: word in text
     pattern = re.compile(rf"(?<![a-z0-9]){re.escape(word)}(?![a-z0-9])")
     return lambda text: word in text and bool(pattern.search(text))
+
+
+def _project_key(value):
+    if not isinstance(value, str):
+        value = str(value or "")
+    value = value.strip().rstrip("\\/")
+    if not value:
+        return ""
+    try:
+        value = component(re.split(r"[\\/]", value)[-1], 72)
+    except ValueError:
+        return ""
+    return value.casefold()
+
+
+def _matches_project_keys(left, right):
+    if not left or not right:
+        return False
+    if left == right:
+        return True
+    # Only ignore conventional repository prefixes/suffixes, never an arbitrary shared token.
+
+    def base(key):
+        return [part for part in re.split(r"[-_. ]+", key) if part and part not in GENERIC_PROJECT_TOKENS]
+
+    parts = base(left)
+    return sum(map(len, parts)) >= 3 and parts == base(right)
+
+
+def _in_project(note, project):
+    key = _project_key(project)
+    return any(_matches_project_keys(_project_key(note.get(field)), key) for field in ("topic", "project"))
+
+
+def project_in_list(project, items):
+    key = _project_key(project)
+    return any(_matches_project_keys(_project_key(item), key) for item in items)
+
+
+def read_privacy(home):
+    path = Path(home) / "privacy.json"
+    rules = {"local_only_projects": [], "excluded_projects": [], "mute_until": 0.0}
+    if path.is_symlink():
+        raise ValueError("隐私设置不能是符号链接")
+    if path.exists():
+        data = read_json(path)
+        if not isinstance(data, dict):
+            raise ValueError("隐私设置无效")
+        rules.update(data)
+        for key in ("local_only_projects", "excluded_projects"):
+            if not isinstance(rules[key], list) or not all(isinstance(p, str) and p.strip() for p in rules[key]):
+                raise ValueError("项目隐私设置无效")
+        if not isinstance(rules["mute_until"], (int, float)):
+            raise ValueError("静音设置无效")
+    return rules
 
 
 def _matches_filename(note, query):
@@ -56,7 +142,7 @@ def _matches_filename(note, query):
     return False
 
 
-def _rank_matches(notes, query, automatic, need_attachment):
+def _rank_matches(notes, query, automatic, need_attachment, *, contextual=False, project=""):
     text = IGNORE.sub(" ", VERSION_HISTORY.sub(" ", query.casefold()))
     words = re.findall(r"[a-z0-9_-]{2,}|[\u3400-\u9fff]{2,}", text)
     matchers = [_word_matcher(word) for word in words]
@@ -64,12 +150,19 @@ def _rank_matches(notes, query, automatic, need_attachment):
              for i in range(len(word) - 1)}
     matches = []
     file_hits = set()
+    routine = contextual and not wants_recall(query)
+    strong = [_word_matcher(word) for word in words if word.isascii() and len(word) >= 3
+              and word not in {"the", "this", "and", "that", "for", "with", "use", "fix", "from", "what", "how"}]
+    triples = {word[i:i+3] for word in words if not word.isascii() for i in range(len(word) - 2)}
     requested = query.strip().casefold()
     for note in notes:
         if not note["current"]:
             continue
         head = (note["topic"] + " " + note["title"]).casefold()
         body = note["summary"].casefold()
+        if routine and not (any(test(head) or test(body) for test in strong)
+                            or any(term in head or term in body for term in triples)):
+            continue
         score = sum(8 if match(head) else 3 if match(body) else 0 for match in matchers)
         score += sum(2 if gram in head else 1 if gram in body else 0 for gram in grams)
         # Match names as a whole so a common extension doesn't flood the results.
@@ -83,8 +176,11 @@ def _rank_matches(notes, query, automatic, need_attachment):
 
     def rank(row):
         score, note = row
+        in_proj = bool(project) and _in_project(note, project)
+        is_progress = note.get("kind") in {"progress", "summary"}
         return (note["id"] in file_hits, need_attachment and bool(note["files"]),
-                note["state"] in CONFIRMED, score, note["date"], note["id"])
+                in_proj, note["state"] in CONFIRMED or (in_proj and is_progress),
+                score, note["date"], note["id"])
 
     return [note for _, note in sorted(plausible, key=rank, reverse=True)], file_hits
 
@@ -101,14 +197,23 @@ def clean(value, maximum, required=False):
 def replaced_ids(notes):
     # A peer may publish a correction before this client sees the original.
     notes = list(notes)
-    by_id = {n["id"]: (n["topic"], n["title"]) for n in notes}
-    return {parent for n in notes if n["state"] in CONFIRMED
+    def slot(note):
+        if note.get("kind") in {"progress", "summary"}:
+            return note["topic"], note["kind"]
+        return note["topic"], note["title"]
+
+    by_id = {n["id"]: slot(n) for n in notes}
+    states = {n["id"]: n["state"] for n in notes}
+    return {parent for n in notes
             for parent in [n["previous"], *n.get("supersedes", [])]
-            if by_id.get(parent) == by_id[n["id"]]}
+            if by_id.get(parent) == slot(n)
+            and (n["state"] in CONFIRMED or states.get(parent) not in CONFIRMED)}
 
 
 def _result(note):
     item = {key: note[key] for key in ("id", "title", "topic", "state", "source", "date", "current", "pending")}
+    if note.get("kind"):
+        item["kind"] = note["kind"]
     if note["conflicts"]:
         item.update(conflict=True, conflict_count=len(note["conflicts"]))
     return item
@@ -180,16 +285,20 @@ class CloudMem:
         with closing(self.connect()) as db:
             return {target for (target,) in db.execute("SELECT target FROM tombstones")}
 
-    def queue(self, candidate, *, replace_current=False, expected_heads=None):
+    def queue(self, candidate, *, replace_current=False, expected_heads=None, pending=True, local_only=False):
         if not isinstance(candidate, dict):
             raise ValueError("归档需要 JSON 对象")
         title = clean(candidate.get("title", ""), 100, True)
         topic = component(clean(candidate.get("topic", ""), 72, True))
-        summary = clean(candidate.get("summary", ""), 440, True)
+        local_only = local_only or project_in_list(topic, read_privacy(self.home)["local_only_projects"])
+        summary = clean(candidate.get("summary", ""), SUMMARY_MAX, True)
         source = clean(candidate.get("source", ""), 200)
         state = candidate.get("state", "draft")
         if state not in {"draft", "confirmed", "verified", "artifact"}:
             raise ValueError("无效的归档状态")
+        kind = candidate.get("kind")
+        if kind is not None and kind not in {"decision", "preference", "lesson", "progress", "summary"}:
+            raise ValueError("无效的记忆类别")
         previous = candidate.get("previous")
         if previous is not None and (not isinstance(previous, str) or not ID.fullmatch(previous)):
             raise ValueError("无效的上一版本")
@@ -210,7 +319,7 @@ class CloudMem:
             if (name.lower() == ".env" or name.lower().startswith((".env.", ".env-"))
                     or path.suffix.lower() in {".pem", ".key", ".pfx", ".p12"}):
                 raise ValueError("疑似凭证文件")
-            if path.suffix.lower() in {".md", ".txt", ".svg"}:
+            if path.suffix.lower() in {".md", ".txt", ".svg", ".json", ".yaml", ".yml", ".toml", ".csv", ".ini", ".log"}:
                 with path.open(encoding="utf-8", errors="replace") as handle:
                     if any(SECRET.search(line) for line in handle):
                         raise ValueError("文本附件含疑似凭证")
@@ -224,7 +333,12 @@ class CloudMem:
                 if not row:
                     continue
                 prior = json.loads(row[0])
-                if (prior["topic"], prior["title"]) != (topic, title):
+                same_slot = (prior["topic"], prior["title"]) == (topic, title)
+                if expected_heads and kind is None and prior.get("kind"):
+                    kind = prior["kind"]
+                if kind in {"progress", "summary"} and prior.get("kind") == kind:
+                    same_slot = prior["topic"] == topic
+                if not same_slot:
                     raise ValueError("只能替换本库中同主题、同标题的已有记录")
             # Check the UI snapshot and resolve CLI corrections under the same write lock.
             correct = replace_current and previous is None and state in CONFIRMED
@@ -245,6 +359,8 @@ class CloudMem:
                         return {"status": "duplicate", "id": previous}
             identity = {"topic": topic, "title": title, "summary": summary, "state": state,
                         "previous": previous, "files": [meta for _, meta in attachments]}
+            if kind is not None:
+                identity["kind"] = kind
             supersedes = sorted(set(supersedes) - {previous})
             if supersedes:
                 identity["supersedes"] = supersedes
@@ -256,6 +372,8 @@ class CloudMem:
                 raise ValueError("这条内容已被删除；如需重新保存，请修改摘要或标题后再试")
             now = datetime.now(timezone.utc).isoformat(timespec="seconds")
             note = {**identity, "id": event_id, "source": source, "date": now}
+            if local_only:
+                note["local_only"] = True
             event_dir = self.home / "outbox" / event_id
             event_dir.mkdir(parents=True, exist_ok=True)
             # Preserve the first publication payload across a local crash or retry.
@@ -272,7 +390,8 @@ class CloudMem:
                 note["wiki"] = f"主题/{topic}/说明/{now[:10]}-{event_id}-{component(title, 55)}.md"
                 atomic_write(event_dir / "entry.md", self.markdown(note).encode("utf-8"))
                 atomic_write(existing, json_bytes(note))
-            db.execute("INSERT INTO notes VALUES (?, ?, 1)", (event_id, json_bytes(note).decode()))
+            db.execute("INSERT INTO notes VALUES (?, ?, ?)",
+                       (event_id, json_bytes(note).decode(), 1 if pending and not local_only else 0))
         return {"status": "queued", "id": event_id}
 
     def forget(self, event_id, source=""):
@@ -281,7 +400,7 @@ class CloudMem:
         source = clean(source or "", 200)
         with closing(self.connect()) as db, db:
             db.execute("BEGIN IMMEDIATE")
-            row = db.execute("SELECT data FROM notes WHERE id=?", (event_id,)).fetchone()
+            row = db.execute("SELECT data, pending FROM notes WHERE id=?", (event_id,)).fetchone()
             existing = db.execute("SELECT id FROM tombstones WHERE target=? ORDER BY id LIMIT 1",
                                   (event_id,)).fetchone()
             if row is None:
@@ -300,12 +419,15 @@ class CloudMem:
                 now = datetime.now(timezone.utc).isoformat(timespec="seconds")
                 tombstone = {"kind": "tombstone", "id": tombstone_id, "target": event_id,
                              "keys": keys, "date": now, "source": source}
+                if note.get("local_only"):
+                    tombstone["local_only"] = True
                 event_dir = self.home / "outbox" / tombstone_id
                 event_dir.mkdir(parents=True, exist_ok=True)
                 atomic_write(event_dir / "change.json", json_bytes(tombstone))
                 db.execute("DELETE FROM notes WHERE id=?", (event_id,))
-                db.execute("INSERT INTO tombstones (id, target, data, pending) VALUES (?, ?, ?, 1)",
-                           (tombstone_id, event_id, json_bytes(tombstone).decode()))
+                tombstone_pending = 0 if note.get("local_only") else 1
+                db.execute("INSERT INTO tombstones (id, target, data, pending) VALUES (?, ?, ?, ?)",
+                           (tombstone_id, event_id, json_bytes(tombstone).decode(), tombstone_pending))
         shutil.rmtree(self.home / "outbox" / event_id, ignore_errors=True)
         if existing is not None:
             return {"status": "already_forgotten", "id": existing[0], "target": event_id}
@@ -325,11 +447,11 @@ class CloudMem:
     def sync_lock(self):
         return exclusive_lock(self.home / "sync.lock")
 
-    def sync(self, maximum_age=0, *, pull_only=False):
+    def sync(self, maximum_age=0, *, pull_only=False, publish_ids=None):
         with self.sync_lock() as acquired:
             if not acquired:
                 return {"status": "already_syncing"}
-            return self.sync_drive(maximum_age, pull_only=pull_only)
+            return self.sync_drive(maximum_age, pull_only=pull_only, publish_ids=publish_ids)
 
     @staticmethod
     def validate_tombstone(tombstone, event_id):
@@ -359,12 +481,19 @@ class CloudMem:
                 removed += 1
         return {"removed": removed, "failed": failed, "unsupported": False}
 
-    def sync_drive(self, maximum_age, *, pull_only=False):
+    def sync_drive(self, maximum_age, *, pull_only=False, publish_ids=None):
+        selected = None if publish_ids is None else set(publish_ids)
         with closing(self.connect()) as db, db:
             previous = db.execute("SELECT value FROM meta WHERE name='last_sync'").fetchone()
-            has_pending = not pull_only and (
-                db.execute("SELECT 1 FROM notes WHERE pending=1 LIMIT 1").fetchone()
-                or db.execute("SELECT 1 FROM tombstones WHERE pending=1 LIMIT 1").fetchone())
+            if selected is None:
+                has_pending = bool(
+                    db.execute("SELECT 1 FROM notes WHERE pending=1 LIMIT 1").fetchone()
+                    or db.execute("SELECT 1 FROM tombstones WHERE pending=1 LIMIT 1").fetchone())
+            else:
+                note_ids = {row[0] for row in db.execute("SELECT id FROM notes WHERE pending=1")}
+                tomb_ids = {row[0] for row in db.execute("SELECT id FROM tombstones WHERE pending=1")}
+                has_pending = bool((note_ids | tomb_ids) & selected)
+            has_pending = not pull_only and has_pending
             if previous and not has_pending and maximum_age and time.time() - float(previous[0]) < maximum_age:
                 return {"status": "fresh"}
         published = pulled = 0
@@ -379,7 +508,12 @@ class CloudMem:
             cleanup["failed"] += result["failed"]
 
         if not pull_only:
+            restricted = read_privacy(self.home)["local_only_projects"]
             for note, _ in self.rows(pending_only=True):
+                if project_in_list(note["topic"], restricted):
+                    continue
+                if (selected is not None and note["id"] not in selected) or note.get("local_only"):
+                    continue
                 event_dir = self.home / "outbox" / note["id"]
                 for index, item in enumerate(note["files"]):
                     self.drive.publish(item["key"], event_dir / f"file-{index}")
@@ -390,6 +524,8 @@ class CloudMem:
                 shutil.rmtree(event_dir, ignore_errors=True)
                 published += 1
             for tombstone, _ in self.tombstone_rows(pending_only=True):
+                if selected is not None and tombstone["id"] not in selected:
+                    continue
                 event_dir = self.home / "outbox" / tombstone["id"]
                 change = event_dir / "change.json"
                 if not change.is_file():
@@ -431,6 +567,7 @@ class CloudMem:
             if not isinstance(note, dict) or not fields.issubset(note) or note["id"] != event_id or not isinstance(note["files"], list):
                 raise ValueError("云盘变更记录不完整")
             if (not all(isinstance(note[k], str) for k in fields - {"files", "previous"})
+                    or note.get("kind") not in (None, "decision", "preference", "lesson", "progress", "summary")
                     or note["state"] not in {"draft", "artifact", *CONFIRMED}
                     or (note["previous"] is not None and
                         (not isinstance(note["previous"], str) or not ID.fullmatch(note["previous"])))
@@ -473,17 +610,53 @@ class CloudMem:
             response["history_available"] = any(not item["current"] for item in results)
         return response
 
-    def recall(self, query, automatic=False, maximum=None, *, include_history=False, compact=False, limit=1):
+    def recall(self, query, automatic=False, maximum=None, *, include_history=False, compact=False,
+               limit=1, contextual=False, project="", project_only=False, notes=None):
         if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 10:
             raise ValueError("limit 应在 1–10 之间")
         if maximum is None:
-            maximum = 750 if automatic or limit == 1 else min(3000, limit * 450)
+            maximum = 750 if limit == 1 else min(3000, limit * 520)
         include_history = include_history or bool(VERSION_HISTORY.search(query))
-        if automatic and not wants_recall(query):
+        if automatic and not contextual and not wants_recall(query):
             return []
-        notes = self.indexed_notes()
-        need_attachment = bool(ATTACHMENT_QUERY.search(query))
-        ranked, file_hits = _rank_matches(notes.values(), query, automatic, need_attachment)
+        notes = self.indexed_notes() if notes is None else notes
+        artifact = bool(ARTIFACT_INTENT.search(query))
+        need_attachment = artifact or bool(ATTACHMENT_QUERY.search(query))
+        issue = bool(ISSUE_QUERY.search(query))
+        scoped = [n for n in notes.values() if project and n["current"] and _in_project(n, project)]
+        def recent(n):
+            return n["date"], n["id"]
+
+        if project_only and scoped:
+            # Reserve a place for each of progress, decision and deliverable before filling gaps.
+            scoped.sort(key=recent, reverse=True)
+            progress = [n for n in scoped if n.get("kind") in {"progress", "summary"}]
+            decisions = [n for n in scoped if n["state"] in CONFIRMED or n.get("kind") == "decision"]
+            decisions.sort(key=lambda n: n["state"] in CONFIRMED, reverse=True)
+            files = [n for n in scoped if n["files"] or n["state"] == "artifact"]
+            file_hits = {n["id"] for n in files}
+            ranked = progress[:1] + decisions[:1] + files[:1] + progress + decisions + files + scoped
+        else:
+            ranked, file_hits = _rank_matches(notes.values(), query, automatic, need_attachment,
+                                              contextual=contextual, project=project)
+            if contextual and scoped and (artifact or issue):
+                if artifact:
+                    preferred = [n for n in scoped if n["files"] or n["state"] == "artifact"
+                                 or ATTACHMENT_QUERY.search(n["title"] + " " + n["summary"])]
+                    preferred.sort(key=lambda n: (n["id"] in file_hits, bool(n["files"]), recent(n)), reverse=True)
+                    file_hits.update(n["id"] for n in preferred)
+                else:
+                    preferred = [n for n in scoped if n.get("kind") == "lesson"]
+                    preferred.sort(key=recent, reverse=True)
+                ranked = preferred + ranked
+            elif contextual and ranked:
+                if not scoped and ranked[0]["topic"] not in {"个人偏好", "随记"}:
+                    scoped = [n for n in notes.values() if n["current"] and n["topic"] == ranked[0]["topic"]]
+                progress = max((n for n in scoped if n.get("kind") in {"progress", "summary"}),
+                               key=recent, default=None)
+                if progress:
+                    ranked.insert(1, progress)
+        ranked = [notes[key] for key in dict.fromkeys(n["id"] for n in ranked)]
         if not ranked:
             return []
 
@@ -564,7 +737,7 @@ class CloudMem:
         item = next((file for file in note["files"] if file["name"] == attachment), None)
         if item is None or target is None:
             raise ValueError("请选择记录中的附件并指定目标文件")
-        if pending:
+        if pending or note.get("local_only"):
             index = note["files"].index(item)
             atomic_write(target, self.home / "outbox" / note["id"] / f"file-{index}", immutable=True)
         else:

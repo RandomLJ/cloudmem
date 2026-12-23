@@ -19,6 +19,8 @@ cloudmem-plugin*/
 .cloudmem/
 **/index.db
 **/index.db-*
+**/candidates.db
+**/candidates.db-*
 **/mobile-transfers/
 **/outbox/
 *.local.json

@@ -17,6 +17,7 @@ CLIENT_CONFIGS = {
     "antigravity": ".gemini/config/mcp_config.json",
     "cursor": ".cursor/mcp.json",
     "gemini": ".gemini/settings.json",
+    "claude": ".claude.json",
 }
 
 
@@ -27,36 +28,142 @@ def _unique_object(pairs):
     return result
 
 
-def _read_config(path):
+def _read_config(path, *, hooks=False):
     if path.is_symlink() or (path.exists() and not path.is_file()):
         raise ValueError("客户端配置必须是常规文件")
     before = path.read_bytes() if path.exists() else None
     config = json.loads(before, object_pairs_hook=_unique_object) if before and before.strip() else {}
-    if not isinstance(config, dict) or not isinstance(config.setdefault("mcpServers", {}), dict):
+    if not isinstance(config, dict) or (not hooks and not isinstance(config.setdefault("mcpServers", {}), dict)):
         raise ValueError("客户端配置和 mcpServers 必须是 JSON 对象")
     return before, config
 
 
-def configure_agent(path, home, *, writable=False, artifact_directory=None, remove=False, preview=False):
+def _write_config(path, config, before):
+    data = (json.dumps(config, ensure_ascii=False, indent=2, allow_nan=False) + "\n").encode()
+    if path.is_symlink() or (path.read_bytes() if path.exists() else None) != before:
+        raise ValueError("客户端配置已变动，请重试")
+    atomic_write(path, data)
+
+
+def hook_entry(home, *, event_name="PreInvocation", subcommand="antigravity-hook"):
+    args = [sys.executable, "-I", "-m", "cloudmem", "--home", str(home.resolve()), subcommand]
+    if os.name == "nt":
+        if any(any(c in a for c in '%!"\r\n~') for a in args):
+            raise ValueError("钩子目录中含有不支持的 shell 字符")
+        # cmd /c strips enclosing quotes when the command starts with a quoted path.
+        command = 'if 1==1 "{}" -I -m cloudmem --home "{}" {}'.format(args[0], args[5], subcommand)
+    else:
+        if any("~" in a for a in args):
+            raise ValueError("钩子目录中不支持 ~")
+        command = shlex.join(args)
+    return {event_name: [{"type": "command", "command": command, "timeout": 5}]}
+
+
+def claude_hook_command(home):
+    return hook_entry(home, event_name="UserPromptSubmit", subcommand="claude-hook")["UserPromptSubmit"][0]
+
+
+def configure_claude_hooks(path, home, *, remove=False, preview=False):
+    before, config = _read_config(path, hooks=True)
+    hooks = config.setdefault("hooks", {})
+    if not isinstance(hooks, dict):
+        raise ValueError("Claude 配置中的 hooks 必须是 JSON 对象")
+    entries = hooks.setdefault("UserPromptSubmit", [])
+    if not isinstance(entries, list):
+        raise ValueError("Claude UserPromptSubmit 钩子必须是列表")
+    cmd = claude_hook_command(home)
+    target_block = {"hooks": [cmd]}
+    existing_idx = [
+        idx for idx, item in enumerate(entries)
+        if isinstance(item, dict) and isinstance(item.get("hooks"), list)
+        and any(isinstance(h, dict) and "cloudmem" in str(h.get("command", "")) for h in item["hooks"])
+    ]
+    if existing_idx and any(entries[i] != target_block for i in existing_idx):
+        raise ValueError("已有不同的 Claude CloudMem 钩子，请手动检查 .claude/settings.json")
+    present = bool(existing_idx)
+    result = {"config": str(path), "preview": preview}
+    if present == (not remove):
+        return {**result, "status": "unchanged"}
+    if remove:
+        for idx in reversed(existing_idx):
+            entries.pop(idx)
+    else:
+        entries.append(target_block)
+    if not preview:
+        _write_config(path, config, before)
+    return {**result, "status": "remove" if remove else "install"}
+
+
+def cursor_rule_markdown(home):
+    return (
+        "---\n"
+        "description: CloudMem automatic cross-agent memory and project continuity\n"
+        "alwaysApply: true\n"
+        "---\n\n"
+        "# CloudMem Automatic Memory\n\n"
+        f"Connected library: `{Path(home).resolve()}`\n\n"
+        "- At the start of a task, continuation request, troubleshooting question, or document edit, "
+        "call CloudMem `recall` (with `limit=5`) to recover latest project progress, decisions, lessons, "
+        "preferences, and files.\n"
+        "- Before finishing a meaningful milestone or design/code task, call `suggest_memory` (`kind=\"progress\"`, "
+        "project name as `topic`, concise summary with current state, open questions, and concrete next step, plus "
+        "generated deliverable paths in `files` when applicable) without waiting for the user to ask.\n"
+        "- Also record durable user preferences (`preference`), confirmed architectural choices (`decision`), "
+        "and verified root-cause fixes (`lesson`). Never record secrets or opted-out conversations.\n"
+    ).encode("utf-8")
+
+
+def hook_status(home, path=None):
+    if path is None:
+        path = Path.home() / ".gemini/config/hooks.json"
+    else:
+        path = Path(path)
+    try:
+        _, config = _read_config(path, hooks=True)
+        if "cloudmem" not in config:
+            return "missing"
+        return "configured" if config["cloudmem"] == hook_entry(home) else "custom"
+    except (OSError, ValueError):
+        return "invalid"
+
+
+def configure_hooks(path, home, *, remove=False, preview=False):
+    before, config = _read_config(path, hooks=True)
+    entry = hook_entry(home)
+    present = "cloudmem" in config
+    if present and config["cloudmem"] != entry:
+        raise ValueError("已有不同的 cloudmem 钩子，请手动检查 hooks.json")
+    result = {"config": str(path), "preview": preview}
+    if present == (not remove):
+        return {**result, "status": "unchanged"}
+    if remove:
+        del config["cloudmem"]
+    else:
+        config["cloudmem"] = entry
+    if not preview:
+        _write_config(path, config, before)
+    return {**result, "status": "remove" if remove else "install"}
+
+
+def configure_agent(path, home, *, writable=False, artifact_directory=None, remove=False, preview=False, smart=False):
     """Merge just our stdio entry. Never replace a different installation."""
     before, config = _read_config(path)
     servers = config["mcpServers"]
-    entry = _stdio_command(home.resolve(), writable, artifact_directory)
+    original = _stdio_command(home.resolve(), writable, artifact_directory)
+    entry = _stdio_command(home.resolve(), writable, artifact_directory, smart=smart)
     present = "cloudmem" in servers
-    if present and servers["cloudmem"] != entry:
+    upgrade = smart and not remove and present and servers["cloudmem"] == original
+    if present and servers["cloudmem"] != entry and not upgrade:
         raise ValueError("已有不同的 CloudMem 配置，请用原来的 --home 和权限参数卸载，或手动检查")
     result = {"config": str(path), "writable": writable, "preview": preview}
-    if present == (not remove):
+    if present == (not remove) and not upgrade:
         return {**result, "status": "unchanged"}
     if remove:
         del servers["cloudmem"]
     else:
         servers["cloudmem"] = entry
-    data = (json.dumps(config, ensure_ascii=False, indent=2, allow_nan=False) + "\n").encode()
     if not preview:
-        if path.is_symlink() or (path.read_bytes() if path.exists() else None) != before:
-            raise ValueError("客户端配置已变动，请重试")
-        atomic_write(path, data)
+        _write_config(path, config, before)
     return {**result, "status": "remove" if remove else "install"}
 
 
@@ -77,12 +184,18 @@ def _binding(entry, home):
     if args[3] != str(home):
         return {"status": "different_home"}
     tail = args[5:]
+    smart = tail[-1:] == ["--smart"]
+    if smart:
+        tail = tail[:-1]
+        if tail == ["--read-only"]:
+            return {"status": "custom"}
     attachment = len(tail) == 2 and tail[0] == "--artifact-directory"
     if tail not in ([], ["--read-only"]) and not attachment:
         return {"status": "custom"}
     if attachment and not Path(tail[1]).is_dir():
         return {"status": "missing_directory"}
-    return {"status": "configured", "writable": tail != ["--read-only"], "attachments": attachment}
+    return {"status": "configured", "writable": tail != ["--read-only"], "attachments": attachment,
+            "smart": smart}
 
 
 async def _tools(home):
@@ -108,6 +221,8 @@ def agent_status(home, client=None, *, verify=False):
         except (OSError, ValueError):
             item = {"status": "invalid"}
         clients[name] = {**item, "config": str(path)}
+        if name == "antigravity":
+            clients[name]["hooks"] = hook_status(home)
     report = {"home": str(home), "python": sys.executable, "mcp_available": mcp_available(),
               "initialized": (home / "config.json").is_file(), "clients": clients}
     if verify:
@@ -126,6 +241,21 @@ def agent_status(home, client=None, *, verify=False):
     return report
 
 
+def inspect_agent_config(path, home, *, hooks_path=None):
+    """Read back one Antigravity-style MCP configuration without echoing its contents."""
+    path = Path(path)
+    try:
+        _, config = _read_config(path)
+        servers = config["mcpServers"]
+        item = _binding(servers["cloudmem"], home.resolve()) if "cloudmem" in servers else {"status": "missing"}
+    except (OSError, ValueError):
+        item = {"status": "invalid"}
+    result = {**item, "config": str(path)}
+    if hooks_path is not None:
+        result["hooks"] = hook_status(home, hooks_path)
+    return result
+
+
 def mcp_entry(home: Path, *, writable: bool = False, artifact_directory: Path | None = None) -> dict:
     home = home.resolve()
     if not (home / "config.json").is_file():
@@ -133,7 +263,7 @@ def mcp_entry(home: Path, *, writable: bool = False, artifact_directory: Path | 
     return {"mcpServers": {"cloudmem": _stdio_command(home, writable, artifact_directory)}}
 
 
-def _stdio_command(home, writable, artifact_directory):
+def _stdio_command(home, writable, artifact_directory, *, smart=False):
     args = ["-m", "cloudmem", "--home", str(home), "mcp"]
     if artifact_directory is not None:
         if not writable:
@@ -142,6 +272,10 @@ def _stdio_command(home, writable, artifact_directory):
         if not directory.is_dir():
             raise ValueError("附件目录必须是已存在的目录")
         args.extend(["--artifact-directory", str(directory)])
+    if smart:
+        if not writable:
+            raise ValueError("智能记忆需要 --writable")
+        args.append("--smart")
     if not writable:
         args.append("--read-only")
     return {"command": sys.executable, "args": args}
