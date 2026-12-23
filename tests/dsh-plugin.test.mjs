@@ -92,6 +92,9 @@ test('archives successful V4 writes and leaves missing session events harmless',
   try {
     await mkdir(artifactDirectory);
     await writeFile(file, '# design');
+    // A staged file can coexist with its published hard link during atomic_write.
+    await mkdir(changes, { recursive: true });
+    await writeFile(join(changes, 'tmp-staged'), '');
     const init = spawnSync(python, ['-m', 'cloudmem', '--home', home, 'init', '--directory', wiki], {
       encoding: 'utf8', windowsHide: true,
     });
@@ -110,10 +113,7 @@ test('archives successful V4 writes and leaves missing session events harmless',
 
     let names = [];
     for (let attempt = 0; attempt < 60 && !names.length; attempt++) {
-      names = await readdir(changes).catch(error => {
-        if (error.code !== 'ENOENT') throw error;
-        return [];
-      });
+      names = (await readdir(changes)).filter(name => name.endsWith('.json'));
       if (!names.length) await new Promise(resolve => setTimeout(resolve, 100));
     }
     assert.equal(names.length, 1);
