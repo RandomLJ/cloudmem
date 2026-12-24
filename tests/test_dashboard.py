@@ -161,6 +161,26 @@ class DashboardUXTests(unittest.TestCase):
                 status, resumed = post({"action": "memory-pause", "paused": False})
                 self.assertEqual(status, 200)
                 self.assertFalse(resumed["memory"]["paused"])
+
+                def get_asset(route):
+                    conn = HTTPConnection(server.authority, timeout=5)
+                    try:
+                        conn.request("GET", route, headers={"Host": server.authority})
+                        response = conn.getresponse()
+                        return response.status, response.read()
+                    finally:
+                        conn.close()
+
+                for route in ("/", "/i18n.js", "/app.js", "/assistants.js", "/assistants.css", "/style.css"):
+                    code, body = get_asset(route)
+                    self.assertEqual(code, 200, route)
+                    self.assertTrue(body)
+
+                # Background workers serve their startup asset snapshot instead of mixed on-disk edits.
+                server.assets = {"/i18n.js": (b"window.tr = (z, e) => z;\n", "text/javascript; charset=utf-8")}
+                code, body = get_asset("/i18n.js")
+                self.assertEqual(code, 200)
+                self.assertEqual(body, b"window.tr = (z, e) => z;\n")
             finally:
                 server.shutdown()
 

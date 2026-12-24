@@ -33,7 +33,7 @@ The readiness check inspects local configuration and exercises the database and 
 
 ## Try a disposable library
 
-Run `python -m cloudmem ui --demo` from the checkout with no extra dependencies or model account. Choose EN for English. Open **待处理冲突**, select **处理冲突**, save a final schedule and inspect **全部版本**. Ctrl+C stops the demo and clears its temporary data.
+Run `python -m cloudmem ui --demo` from the checkout with no extra dependencies or model account. Choose **EN** for English, open **Conflicts**, select **Resolve conflicts**, save a final schedule and inspect **All versions**. Ctrl+C stops the demo and clears its temporary data.
 
 ![Compare two versions of a podcast schedule in the local dashboard](docs/dashboard.png)
 

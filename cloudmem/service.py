@@ -60,8 +60,22 @@ def wait_ready(path, child):
     raise ValueError("后台启动失败，请运行 cloudmem ui --foreground 查看原因")
 
 
+def _stop_worker(path):
+    if not contact(path, "stop") and contact(path):
+        raise ValueError("服务未响应退出请求")
+    for _ in range(100):
+        if not path.exists():
+            with exclusive_lock(path.with_suffix(".lock")) as released:
+                if released:
+                    return True
+        time.sleep(.05)
+    return False
+
+
 def manage(home, args):
+    from . import __version__
     from .dashboard import serve
+    from .updates import automatic, installation_id
 
     if not 0 <= args.port <= 65535:
         raise ValueError("端口应在 0–65535 之间")
@@ -86,19 +100,14 @@ def manage(home, args):
         if not info:
             return {"status": "stopped"}
         if args.stop:
-            if not contact(path, "stop"):
-                raise ValueError("服务未响应退出请求")
-            for _ in range(100):
-                if not path.exists():
-                    with exclusive_lock(path.with_suffix(".lock")) as released:
-                        if released:
-                            return {"status": "stopped"}
-                time.sleep(.05)
-            return {"status": "stopping"}
+            return {"status": "stopped" if _stop_worker(path) else "stopping"}
         info.pop("url")
         return info
+    if info and (info.get("version") != __version__ or info.get("installation_id") != installation_id()):
+        if not _stop_worker(path):
+            raise ValueError("旧版后台服务正在退出，请稍后重试")
+        info = None
     if not info:
-        from .updates import automatic
         automatic(home)
         flags = ["--worker", "--port", str(args.port)]
         if args.no_browser:

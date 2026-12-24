@@ -293,6 +293,10 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.headers.get("Host") != self.server.authority or self.path not in ASSETS:
             return self.send(b"", status=404)
+        cached = getattr(self.server, "assets", None)
+        if cached is not None:
+            payload, content_type = cached[self.path]
+            return self.send(payload, content_type)
         name, mime = ASSETS[self.path]
         self.send((WEB / name).read_bytes(), mime + "; charset=utf-8")
 
@@ -383,6 +387,10 @@ def serve(home, port, no_browser, demo, *, state=None):
                 if state:
                     from .service import publish_state
                     server.background = True
+                    server.assets = {
+                        route: ((WEB / name).read_bytes(), mime + "; charset=utf-8")
+                        for route, (name, mime) in ASSETS.items()
+                    }
                     publish_state(state, server)
                 else:
                     print("CloudMem · Ctrl+C to stop · Private URL", url, flush=True)

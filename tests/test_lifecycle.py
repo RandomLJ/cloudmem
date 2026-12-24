@@ -7,6 +7,7 @@ import sqlite3
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
+import time
 import unittest
 from unittest.mock import patch
 from zipfile import ZipFile
@@ -48,6 +49,49 @@ class Lifecycle(unittest.TestCase):
         self.assertFalse(path.exists())
         self.assertEqual(ui("--stop")["status"], "stopped")
         self.assertEqual(setup_local(self.home).status()["pending"], 1)
+
+    def test_stale_version_worker_is_replaced_automatically(self):
+        def ui(*args):
+            cmd = [sys.executable, "-m", "cloudmem", "--home", str(self.home), "ui", *args]
+            return json.loads(subprocess.check_output(cmd, timeout=30))
+
+        path = runtime(self.home)
+        self.addCleanup(path.with_suffix(".lock").unlink, missing_ok=True)
+        self.addCleanup(path.unlink, missing_ok=True)
+        script = (
+            "import sys, cloudmem, cloudmem.dashboard as d, cloudmem.cli as c\n"
+            "cloudmem.__version__ = d.__version__ = '0.7.0.dev1'\n"
+            "sys.argv = ['cloudmem', '--home', sys.argv[1], 'ui', '--worker', '--port', '0']\n"
+            "c.main()\n"
+        )
+        old_worker = subprocess.Popen(
+            [sys.executable, "-B", "-c", script, str(self.home)],
+            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        )
+        try:
+            status = None
+            for _ in range(200):
+                current = ui("--status")
+                if current.get("status") == "running":
+                    status = current
+                    break
+                time.sleep(0.05)
+            self.assertIsNotNone(status)
+            self.assertEqual(status["version"], "0.7.0.dev1")
+            # --status inspects without restarting the worker.
+            self.assertEqual(ui("--status")["pid"], status["pid"])
+
+            restarted = ui("--no-browser")
+            self.assertEqual(restarted["version"], __version__)
+            self.assertNotEqual(restarted["pid"], status["pid"])
+            self.assertEqual(old_worker.wait(timeout=10), 0)
+            # Subsequent launches with matching version reuse the new worker directly.
+            self.assertEqual(ui("--no-browser"), restarted)
+        finally:
+            if old_worker.poll() is None:
+                old_worker.kill()
+                old_worker.wait(timeout=5)
+            ui("--stop")
 
     def test_busy_session_file_is_retried(self):
         with patch("cloudmem.service.atomic_write", side_effect=[PermissionError(), None]) as write:
