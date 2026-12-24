@@ -6,16 +6,21 @@
 
 CloudMem keeps project updates, decisions, lessons, preferences and files in a local SQLite library. Agree on an event schedule with one agent, open the project in another, and ask when volunteers should arrive. The second agent can retrieve the saved plan and its source.
 
-## Start from a checkout
+## Install CloudMem 1.0
 
-Use an activated Python 3.10+ virtual environment in the repository root. These commands target the development version. [Version 0.6.0](https://github.com/RandomLJ/cloudmem/releases/tag/v0.6.0) uses [manual setup](docs/agents.md).
+Download [install.py](https://github.com/RandomLJ/cloudmem/releases/download/v1.0.0/install.py) and run it with Python 3.10 or later.
 
 ```sh
-python -m pip install ".[mcp,dsh]"
-cloudmem connect
+python install.py --dashboard
 ```
 
-Review the clients and permissions before accepting. Restart connected clients and open a fresh session. Preview with `cloudmem connect --dry-run` or select one client with a command such as `cloudmem connect claude`.
+The installer verifies the release wheel and creates a private Python environment with the MCP and DSH dependencies. It prints the full path to the CLI. Use that path in place of `cloudmem` below if the environment is not active. [Installation options and a prompt for your AI assistant](docs/install.md).
+
+1. Choose **AI assistants** in the dashboard. Select a client and review the permissions and files. Restart the client and start a new chat. Switch the dashboard to English with **EN**.
+2. Ask it to use CloudMem to remember that doors open Saturday at 10 am and staff arrive 20 minutes early.
+3. Open the same project in another connected client. Ask it to check CloudMem for the staff arrival time. Look for **9:40 am**. Open **AI assistants** to check the last read and write. Open the project to review the original record, compare versions or copy a handoff.
+
+For a source checkout, activate a Python 3.10+ virtual environment and run `python -m pip install ".[mcp,dsh]"`, then `cloudmem ui`. To preview client setup in the terminal run `cloudmem connect --dry-run`.
 
 | Client | Install target | Integration |
 | --- | --- | --- |
@@ -28,7 +33,7 @@ The readiness check inspects local configuration and exercises the database and 
 
 ## Try a disposable library
 
-Run `python -m cloudmem ui --demo` from the checkout with no extra dependencies or model account. The dashboard is in Chinese. Open **待处理冲突**, select **处理冲突**, save a final schedule and inspect **全部版本**. Ctrl+C stops the demo and clears its temporary data.
+Run `python -m cloudmem ui --demo` from the checkout with no extra dependencies or model account. Choose EN for English. Open **待处理冲突**, select **处理冲突**, save a final schedule and inspect **全部版本**. Ctrl+C stops the demo and clears its temporary data.
 
 ![Compare two versions of a podcast schedule in the local dashboard](docs/dashboard.png)
 

@@ -26,7 +26,10 @@ function textOf(message) {
 function run(python, home, args, input = '', timeout = 5000, signal) {
   return new Promise((resolve, reject) => {
     const child = execFile(python, ['-m', 'cloudmem', '--home', home, ...args],
-      { encoding: 'utf8', windowsHide: true, timeout, maxBuffer: 256 * 1024, signal }, (error, stdout, stderr) => {
+      {
+        encoding: 'utf8', windowsHide: true, timeout, maxBuffer: 256 * 1024, signal,
+        env: { ...process.env, CLOUDMEM_CLIENT: 'dsh' },
+      }, (error, stdout, stderr) => {
         if (error) {
           const detail = typeof stderr === 'string' ? stderr.trim() : '';
           const failure = new Error(detail || (error.killed ? 'CloudMem 命令超时' : error.message));

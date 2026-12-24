@@ -354,9 +354,9 @@ class ConnectOnboarding(unittest.TestCase):
         self.assertEqual(first["status"], "ready")
         self.assertEqual(set(first["clients"]), {"claude", "cursor", "codex"})
         self.assertEqual(first["verification"]["read_write"], "verified")
-        self.assertIn("Claude Code 已连接", first["summary_card"])
-        self.assertIn("Cursor 已连接", first["summary_card"])
-        self.assertIn("Codex 已连接", first["summary_card"])
+        self.assertIn("Claude Code 已配置", first["summary_card"])
+        self.assertIn("Cursor 已配置", first["summary_card"])
+        self.assertIn("Codex 已配置", first["summary_card"])
 
         again = self.cli("connect", "--yes")
         self.assertTrue(all(info["action"] == "unchanged" for info in again["clients"].values()))

@@ -23,6 +23,9 @@ from .storage import normalize_config
 
 WEB = Path(__file__).with_name("web")
 ASSETS = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
+          "/i18n.js": ("i18n.js", "text/javascript"),
+          "/assistants.js": ("assistants.js", "text/javascript"),
+          "/assistants.css": ("assistants.css", "text/css"),
           "/style.css": ("style.css", "text/css")}
 
 
@@ -179,6 +182,53 @@ def settings(server, data):
     action = data["action"]
     if server.demo and action != "settings":
         raise ValueError("演示模式不能修改本机设置")
+    if action == "assistants":
+        from .activity import report
+        return {"clients": report(home)}
+    if action == "client-plan" or action == "client-apply":
+        from .onboarding import connect, disconnect, LABELS
+        name = data["client"]
+        op = data["operation"]
+        if name not in LABELS or op not in ("connect", "disconnect"):
+            raise ValueError("Invalid client or operation")
+        def change(preview):
+            if op == "disconnect":
+                return disconnect(home, name, dry_run=preview)
+            return connect(home, clients=[name], dry_run=preview, yes=not preview)
+        preview = change(True)
+        if op == "connect":
+            info = preview["clients"][name]
+            if info.get("status") == "blocked" or preview.get("blockers"):
+                raise ValueError(" / ".join(preview.get("blockers", [])) or "请检查安装依赖")
+            paths = [info[k] for k in ("config", "hooks_config", "rule", "patch")
+                     if isinstance(info.get(k), str)]
+        else:
+            paths = preview["paths"]
+        plan = (op, name, paths)
+        if action == "client-plan":
+            token = secrets.token_urlsafe(20)
+            server.client_plan = (token, plan)
+            return {"token": token, "paths": paths}
+        pending = getattr(server, "client_plan", None)
+        server.client_plan = None
+        if pending != (data.get("token"), plan):
+            raise ValueError("配置已变化，请刷新并重试。Refresh and try again.")
+        change(False)
+        return {"status": "ok"}
+    if action == "project-privacy":
+        topic = data["topic"]
+        if not isinstance(topic, str) or not any(n["topic"] == topic for n in server.client.indexed_notes().values()):
+            raise ValueError("Unknown project")
+        if data["local"] is True:
+            memory._mark_project_local_only(server.client, topic)
+        elif data["local"] is False:
+            rules = memory.read_privacy(home)
+            rules["local_only_projects"] = [p for p in rules["local_only_projects"]
+                                             if p.casefold() != topic.casefold()]
+            memory.write_privacy(home, rules)
+        else:
+            raise ValueError("Invalid setting")
+        return {"status": "ok"}
     if action == "memory-pause":
         paused = data.get("paused")
         if not isinstance(paused, bool):
@@ -267,7 +317,9 @@ class Handler(BaseHTTPRequestHandler):
                 from .updates import installation_id
                 result = {"status": "running", "port": self.server.server_port, "version": __version__,
                           "pid": os.getpid(), "installation_id": installation_id()}
-            elif action in ("settings", "preferences", "memory-settings", "memory-pause", "stop", "check-update", "install-update"):
+            elif action in ("settings", "preferences", "memory-settings", "memory-pause", "stop",
+                            "assistants", "client-plan", "client-apply", "project-privacy",
+                            "check-update", "install-update"):
                 with self.server.management:
                     result = settings(self.server, data)
             elif action == "list":

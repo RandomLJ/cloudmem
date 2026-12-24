@@ -156,6 +156,18 @@ def _doctor(home, check_sync):
     return report
 
 
+def _record_cli_activity(args, value):
+    from . import activity
+    client = args.client_id or os.environ.get("CLOUDMEM_CLIENT")
+    if client not in activity.CLIENT_IDS:
+        return
+    if args.action in ("recall", "open", "list"):
+        activity.record_read(args.home, client)
+    elif (args.action in ("remember", "memory-suggest", "forget") and isinstance(value, dict)
+          and value.get("status") in ("queued", "suggested")):
+        activity.record_write(args.home, client)
+
+
 def main():
     from .agent_plugin import CLIENT_CONFIGS
 
@@ -170,6 +182,7 @@ def main():
 
 首次接入用 cloudmem connect，体验示例用 cloudmem ui --demo。""")
     parser.add_argument("--version", action="version", version=f"CloudMem {__version__}")
+    parser.add_argument("--client-id", choices=["codex", "dsh"], help=argparse.SUPPRESS)
     parser.add_argument("--home", type=Path, default=Path(os.environ.get("CLOUDMEM_HOME", Path.home() / ".cloudmem")))
     sub = parser.add_subparsers(dest="action", required=True, title="常用命令", metavar="命令")
     setup = sub.add_parser("setup", help="初始化独立资料库，已有配置保持不变")
@@ -271,6 +284,7 @@ def main():
     desktop.add_argument("--artifact-directory", type=Path)
     mcp = sub.add_parser("mcp", description="通过 stdio 提供 CloudMem 工具")
     mcp.add_argument("--read-only", action="store_true")
+    mcp.add_argument("--client-id", choices=CLIENT_CONFIGS, help=argparse.SUPPRESS)
     mcp.add_argument("--smart", action="store_true", help="为受信任的客户端提供自动记忆工具")
     mcp.add_argument("--artifact-directory", type=Path)
     sub.add_parser("antigravity-hook", description="处理 Antigravity 的 PreInvocation 事件")
@@ -299,6 +313,11 @@ def main():
     forget.add_argument("--autosync", action="store_true", help=argparse.SUPPRESS)
     doctor = sub.add_parser("doctor", help="检查当前资料库、本地索引和 DSH 插件文件")
     doctor.add_argument("--check-sync", action="store_true", help="只读检查共享存储的变更目录")
+    detach = sub.add_parser("disconnect", help="移除当前资料库的客户端配置，保留记忆")
+    detach.add_argument("client", choices=[*CLIENT_CONFIGS, "codex", "dsh"])
+    detach.add_argument("--dry-run", action="store_true")
+    detach.add_argument("--profile")
+    sub.add_parser("activity", help="查看各客户端的实际读写活动与配置状态")
     sub.add_parser("status", help="查看记录数和待发布变更")
     listed = sub.add_parser("list", help="列出当前生效记录与主题概览")
     listed.add_argument("--topic", help="按主题筛选")
@@ -334,6 +353,13 @@ def main():
             value = {"home": home, "status": "ready", "next_argv": ["cloudmem", "--home", home, "doctor"]}
         elif args.action == "doctor":
             value = _doctor(args.home, args.check_sync)
+        elif args.action == "disconnect":
+            from .onboarding import disconnect
+            value = disconnect(args.home, args.client, dry_run=args.dry_run, profile=args.profile)
+        elif args.action == "activity":
+            from .activity import report
+
+            value = report(args.home)
         elif args.action == "agent-status":
             from .agent_plugin import agent_status
             value = agent_status(args.home, args.client, verify=args.verify)
@@ -434,7 +460,7 @@ def main():
             from .mcp_server import create_server
 
             create_server(args.home, args.artifact_directory, read_only=args.read_only,
-                          smart=args.smart).run(transport="stdio")
+                          smart=args.smart, client_id=args.client_id).run(transport="stdio")
             return
         elif args.action == "antigravity-hook":
             from .memory import antigravity_hook
@@ -512,6 +538,7 @@ def main():
                     value = autosync_forget(client, value)
             else:
                 value = client.open(args.id, args.attachment, args.out)
+        _record_cli_activity(args, value)
         if args.action in {"connect", "pause", "resume"} and sys.stdout.isatty():
             if value.get("summary_card"):
                 print(value["summary_card"])

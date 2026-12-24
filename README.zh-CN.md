@@ -6,16 +6,21 @@
 
 CloudMem 把项目进展、决定、经验、个人偏好和交付文件放在本机。比如你在一个 AI 里定好活动排期，换另一个 AI 打开同一项目，问「上次定在几点？接下来还要通知谁？」它就可以查找之前保存的记录。
 
-## 从源码开始
+## 安装 CloudMem 1.0
 
-使用 Python 3.10 以上版本，在源码根目录激活虚拟环境。下面的命令适用于当前开发版。已有的 [v0.6.0](https://github.com/RandomLJ/cloudmem/releases/tag/v0.6.0) 使用[手动接入](docs/agents.md)。
+下载 [install.py](https://github.com/RandomLJ/cloudmem/releases/download/v1.0.0/install.py)，使用 Python 3.10 或更高版本运行。
 
 ```sh
-python -m pip install ".[mcp,dsh]"
-cloudmem connect
+python install.py --dashboard
 ```
 
-确认要接入的客户端和写入权限后，重启客户端并新建会话。想先看会改什么，运行 `cloudmem connect --dry-run`。只接入一个客户端可以直接指定，例如 `cloudmem connect claude`。
+安装器会校验安装包，创建独立环境并安装 MCP 和 DSH 依赖。终端会列出完整的命令路径。若未激活环境，请用该路径替换下文的 `cloudmem`。[其他安装方式与 AI 代安装提示词](docs/install.md)。
+
+1. 打开「AI 助手」，选择要接入的客户端，检查文件路径和权限后确认。重启客户端并新建对话。
+2. 对第一个 AI 说「请用 CloudMem 记住，周六上午十点开场，工作人员提前二十分钟到场」。
+3. 用另一个已接入的 AI 打开同一项目，问「查一下 CloudMem，工作人员几点到场？」预期答案是 **上午 9:40**。回到「AI 助手」查看最近读写时间，打开项目查看原文、对照版本或复制交接内容。
+
+从源码安装时，在 Python 3.10+ 虚拟环境里执行 `python -m pip install ".[mcp,dsh]"`，然后运行 `cloudmem ui`。也可用 `cloudmem connect --dry-run` 预览接入计划。
 
 | 使用方式 | 安装参数 | 能力 |
 | --- | --- | --- |

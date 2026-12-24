@@ -260,7 +260,7 @@ def _configure_extra(key, root, home, artifact, *, preview):
     result = dict(writable=True, preview=preview, restart_required=key != CODEX)
     if key == CODEX:
         path = root / ".codex/skills/cloudmem/SKILL.md"
-        content = _skill_markdown(home, writable=True, artifact_directory=None, cli_only=True).encode()
+        content = _skill_markdown(home, writable=True, artifact_directory=None, cli_only=True, codex=True).encode()
         action = _install_file(path, content, preview)
         ok = preview or path.read_bytes() == content
     else:
@@ -310,7 +310,7 @@ def _build_summary_card(result):
     connected = []
     for key, info in result["clients"].items():
         if info.get("verified"):
-            connected.append(f"{LABELS[key]} 已连接")
+            connected.append(f"{LABELS[key]} 已配置")
         elif info["status"] == "needs_profile":
             lines.append("请先启动一次 DSH，再运行 cloudmem connect。")
     if connected:
@@ -320,8 +320,62 @@ def _build_summary_card(result):
     if result["autosync"]["enabled"]:
         lines.append(f'共享目录 {result["autosync"]["directory"]}')
     if connected:
-        lines.append("请重启已打开的客户端，再新建会话。")
+        lines.append("请重启客户端并新建会话。运行 cloudmem ui，在「AI 助手」查看实际调用。")
+        lines.append("试试在一个项目中说「请记住，周六十点开场，提前二十分钟到场」。")
+        lines.append("然后在另一个 AI 中打开同一项目，问「请查找项目记忆，我几点到场？」")
     return "\n".join([*lines, *result["warnings"]])
+
+
+def disconnect(home, key, *, dry_run=False, profile=None):
+    """Remove only matching user-level registrations created by connect."""
+    from .dsh_install import uninstall_patch
+    root = Path.home()
+    home = Path(home).expanduser().resolve()
+    if key not in LABELS:
+        raise ValueError("未知客户端")
+    paths = []
+    if key == DSH:
+        base = _resolve_dsh_home(root, None)
+        profiles = _dsh_profiles(base)
+        if profile is not None:
+            if profile not in profiles:
+                raise ValueError("请检查 DSH profile")
+            profiles = [profile]
+        matched = [p for p in profiles if patch_status(base, p, _dsh_patch(home, None))["status"] == "configured"]
+        if not matched:
+            raise ValueError("没有匹配的 DSH 接入，请检查资料库、解释器及自定义配置")
+        for p in matched:
+            paths.append(str(base / "profiles" / p / "cordis.patch.yml"))
+            if not dry_run:
+                uninstall_patch(base, p)
+    else:
+        # Preflight every file before changing any part of a multi-file client.
+        actions = []
+        if key != CODEX:
+            actions.append((configure_agent, root / CLIENT_CONFIGS[key], dict(writable=True, smart=True)))
+        if key == ANTIGRAVITY:
+            actions.append((configure_hooks, root / ".gemini/config/hooks.json", {}))
+        if key == CLAUDE:
+            actions.append((configure_claude_hooks, root / ".claude/settings.json", {}))
+        generated = None
+        if key == CODEX:
+            generated = root / ".codex/skills/cloudmem/SKILL.md"
+            content = _skill_markdown(home, writable=True, artifact_directory=None, cli_only=True, codex=True).encode()
+        if key == CURSOR:
+            generated = root / ".cursor/rules/cloudmem.mdc"
+            content = cursor_rule_markdown(home)
+        for fn, path, kwargs in actions:
+            if fn(path, home, remove=True, preview=True, **kwargs)["status"] == "remove":
+                paths.append(str(path))
+        if generated and (generated.exists() or generated.is_symlink()):
+            _install_file(generated, content, True)
+            paths.append(str(generated))
+        if not dry_run:
+            for fn, path, kwargs in actions:
+                fn(path, home, remove=True, **kwargs)
+            if generated and str(generated) in paths and _install_file(generated, content, True) == "unchanged":
+                generated.unlink()
+    return {"client": key, "paths": paths, "preview": dry_run, "restart_required": bool(paths)}
 
 
 def _antigravity_target(workspace, root):

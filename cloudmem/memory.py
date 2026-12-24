@@ -15,6 +15,7 @@ from .files import atomic_write, component, file_hash, json_bytes, read_json
 from .storage import normalize_config
 
 KINDS = ("decision", "preference", "lesson", "progress", "summary")
+AUTO_SOURCES = {"DSH", "Antigravity", "Claude Code", "MCP"}
 CHAT_MUTE_CMD = re.compile(
     r"(?:这(?:次|场|轮|回)|本(?:次|场|轮|回))(?:聊天|对话|会话).{0,10}"
     r"(?:不(?:要|用|必|许|准)?|别|请勿|暂停)(?:再|自动|帮我)?(?:记|记录|保存|存档|留存)|"
@@ -319,8 +320,38 @@ def _save_auto(client, kind, topic, title, summary, *, source, state, roll=False
     if project_in_list(topic, rules["excluded_projects"]):
         return {"status": "skipped_excluded_project", "topic": topic, "local_only": True}
     force_local = project_in_list(topic, rules["local_only_projects"])
-    current = [n for n in client.indexed_notes().values()
+    notes = client.indexed_notes()
+    current = [n for n in notes.values()
                if n["current"] and n["topic"].casefold() == topic.casefold() and n.get("kind") == kind]
+    content_key = _content_key(summary)
+
+    def duplicate(note):
+        return {"status": "duplicate", "id": note["id"], "kind": note.get("kind", kind),
+                "local_only": bool(note.get("local_only"))}
+
+    same_topic = [n for n in notes.values()
+                  if n["current"] and n["topic"].casefold() == topic.casefold()]
+    same_content = [n for n in same_topic
+                    if _content_key(n["summary"]) == content_key and not files]
+    if same_content:
+        confirmed = [n for n in same_content if n["state"] in CONFIRMED]
+        if confirmed or state not in CONFIRMED:
+            chosen = max(confirmed or same_content, key=lambda n: (n["date"], n["id"]))
+            return duplicate(chosen)
+
+    if not files:
+        history = [n for n in notes.values()
+                   if not n["current"] and n["topic"].casefold() == topic.casefold()
+                   and _content_key(n["summary"]) == content_key]
+        if history:
+            stale = max(history, key=lambda n: (n["date"], n["id"]))
+            slot = _slot_key(stale)
+            current_slot = [n for n in notes.values()
+                            if n["current"] and _slot_key(n) == slot]
+            if any(n["state"] in CONFIRMED and n["source"] not in AUTO_SOURCES for n in current_slot):
+                chosen = max(current_slot, key=lambda n: (n["date"], n["id"]), default=stale)
+                return duplicate(chosen)
+
     prior = None
     if roll:
         rolling = kind in {"progress", "summary"}
@@ -331,10 +362,10 @@ def _save_auto(client, kind, topic, title, summary, *, source, state, roll=False
             topic = prior["topic"]
             if not rolling:
                 title = prior["title"]
-    for note in current:
-        if note["summary"] == summary and not files and (roll or note["state"] in CONFIRMED):
-            return {"status": "duplicate", "id": note["id"], "kind": kind,
-                    "local_only": bool(note.get("local_only"))}
+    elif same_content:
+        # An explicit confirmed decision or preference may promote an automatic
+        # draft with the same content without creating a conflicting duplicate.
+        prior = max(same_content, key=lambda n: (n["date"], n["id"]))
     state_info = None if force_local else _autosync_state(client)
     pending = bool(state_info and state_info.get("ok"))
     local_only = not pending
@@ -370,6 +401,16 @@ def _normalize_summary(summary):
     if not lines or RAW_TRANSCRIPT.search("\n".join(lines)):
         raise ValueError("已跳过敏感内容或原始对话转录")
     return "\n".join(lines)
+
+
+def _content_key(text):
+    return " ".join(text.casefold().split())
+
+
+def _slot_key(note):
+    if note.get("kind") in {"progress", "summary"}:
+        return note["topic"].casefold(), note["kind"]
+    return note["topic"].casefold(), note["title"].casefold()
 
 
 def suggest(client, kind, topic, title, summary, *, source, files=None, allowed_roots=None):
@@ -408,13 +449,15 @@ def suggest(client, kind, topic, title, summary, *, source, files=None, allowed_
         note_state = "artifact" if validated_files and kind in {"progress", "summary"} else "draft"
         return _save_auto(client, kind, topic, title, summary, source=source, state=note_state,
                           roll=True, files=validated_files)
-    key = hashlib.sha256(json_bytes([topic.casefold(), summary.casefold()])).hexdigest()[:24]
+    key = hashlib.sha256(json_bytes([topic.casefold(), _content_key(summary)])).hexdigest()[:24]
     item = dict(id=key, topic=topic, title=title, summary=summary, kind=kind, source=source,
                 date=datetime.now(timezone.utc).isoformat(timespec="seconds"))
     with closing(sqlite3.connect(client.home / "candidates.db")) as db, db:
         db.execute("CREATE TABLE IF NOT EXISTS inbox (id TEXT PRIMARY KEY, data TEXT NOT NULL)")
         db.execute("BEGIN IMMEDIATE")
-        if any(n["topic"] == topic and n["summary"] == summary for n, _ in client.rows()):
+        if any(n["topic"].casefold() == topic.casefold()
+               and _content_key(n["summary"]) == _content_key(summary)
+               for n, _ in client.rows()):
             return {"status": "duplicate"}
         added = db.execute("INSERT OR IGNORE INTO inbox VALUES (?, ?)", (key, json_bytes(item))).rowcount
     return {"status": "suggested" if added else "duplicate", "id": key, "local_only": True}
@@ -432,7 +475,8 @@ def review(client, key, approve):
         result = {"status": "discarded"}
         if approve:
             item = json.loads(row[0])
-            note = {k: item[k] for k in ("topic", "title", "summary", "source")}
+            fields = ("topic", "title", "summary", "source", "kind")
+            note = {k: item[k] for k in fields if k in item}
             result = client.queue(dict(note, state="confirmed"))
         db.execute("DELETE FROM inbox WHERE id=?", (key,))
         return result
@@ -460,15 +504,24 @@ def _resolve_target_project(notes, text, cwd_project):
     topics = {n["topic"] for n in notes.values() if n["current"]
               and n["topic"] not in {"个人偏好", "随记"} and len(n["topic"]) >= 2}
     folded = text.casefold()
+    explicit = None
     for topic in sorted(topics, key=lambda t: (-len(t), t)):
         key = topic.casefold()
         if re.fullmatch(r"[a-z0-9_-]+", key):
             if _word_matcher(key)(folded):
-                return topic
+                explicit = topic
+                break
         elif key in folded:
-            return topic
+            explicit = topic
+            break
     aliases = [topic for topic in topics if project_in_list(topic, [cwd_project])]
+    if explicit:
+        matching_aliases = [t for t in aliases if t.casefold() == explicit.casefold()]
+        return matching_aliases[0] if matching_aliases else explicit
     if aliases:
+        exact = [t for t in aliases if t.casefold() == cwd_project.casefold()]
+        if exact:
+            return exact[0]
         return aliases[0] if len(aliases) == 1 else cwd_project
     if CONTINUE.search(text):
         hits, _ = _rank_matches(notes.values(), text, True, False, contextual=True)
@@ -486,7 +539,12 @@ def _active_preferences(index, exclude_ids):
     ]
     notes.sort(key=lambda n: (n["state"] in {"confirmed", "verified"}, n["date"], n["id"]), reverse=True)
     items = []
-    for note in notes[:3]:
+    seen = set()
+    for note in notes:
+        key = _content_key(note["summary"])
+        if key in seen:
+            continue
+        seen.add(key)
         items.append({
             "id": note["id"],
             "topic": note["topic"],
@@ -495,6 +553,8 @@ def _active_preferences(index, exclude_ids):
             "state": note["state"],
             "summary": note["summary"][:200],
         })
+        if len(items) == 3:
+            break
     return items
 
 
@@ -580,6 +640,9 @@ def turn(client, prompt, source, cwd=""):
     parts = []
     local_project = next((p for p in (project, target_project)
                           if project_in_list(p, rules["local_only_projects"])), None)
+    from . import activity
+    actor = {"DSH": "dsh", "Antigravity": "antigravity", "Claude Code": "claude"}.get(source)
+    result = None
     if note:
         if local_project:
             note["topic"] = local_project
@@ -597,7 +660,7 @@ def turn(client, prompt, source, cwd=""):
             parts.append("CloudMem already saved this explicit preference locally. Do not save it again. "
                          + _autosync_note(result))
         else:
-            suggest(client, "preference", "个人偏好", text[:42], text, source=source)
+            result = suggest(client, "preference", "个人偏好", text[:42], text, source=source)
             parts.append("CloudMem saved this preference for local review. Do not save it again.")
     elif kinds:
         target = local_project or target_project
@@ -609,6 +672,8 @@ def turn(client, prompt, source, cwd=""):
             f"Use topic {topic_hint}.{progress} Drafts are unconfirmed. Skip routine chat, "
             "duplicates, guesses, secrets, opt-outs and transcripts. Only remember, delete or sync "
             "on explicit request. No shell fallback.")
+    if actor and result and result.get("status") in ("queued", "suggested"):
+        activity.record_write(client.home, actor)
     if recall:
         continue_intent = bool(CONTINUE.search(text))
         records = client.recall(
@@ -620,6 +685,23 @@ def turn(client, prompt, source, cwd=""):
             project_only=continue_intent and bool(target_project),
             limit=5 if continue_intent else 3,
         )
+        if actor:
+            activity.record_read(client.home, actor)
+        if continue_intent:
+            if target_project:
+                records = [item for item in records
+                           if item.get("id") in index
+                           and _in_project(index[item["id"]], target_project)]
+                records.sort(key=lambda item: (
+                    0 if index[item["id"]].get("kind") in {"progress", "summary"} else
+                    1 if index[item["id"]].get("kind") == "decision"
+                    and index[item["id"]]["state"] in CONFIRMED else
+                    2 if index[item["id"]]["state"] in CONFIRMED else 3
+                ))
+            else:
+                records = [item for item in records
+                           if item.get("id") in index
+                           and index[item["id"]].get("topic") in {"个人偏好", "随记"}]
         prefs = _active_preferences(index, {item["id"] for item in records})
         combined = [*records, *prefs]
         if combined:

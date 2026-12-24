@@ -1,3 +1,4 @@
+include install.py docs/install.md
 include cloudmem.py dsh-plugin.mjs
 include README.zh-CN.md SECURITY.md CONTRIBUTING.md CHANGELOG.md
 include docs/agents.md docs/chatgpt-desktop.md docs/china-mobile.md docs/dashboard.png

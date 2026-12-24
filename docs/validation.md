@@ -1,3 +1,13 @@
+# CloudMem 1.0.0
+
+On 2026-12-24 a Windows Python 3.10 run used the standalone installer with a local candidate wheel and the default MCP and DSH extras in a fresh, dedicated environment. In a disposable library, DeepSeek Harness headless saved a fictional JuniperOne field visit through its native tool. A new Antigravity CLI 1.6.3 session used a separate read-only workspace MCP registration for the same library. Its prompt included the project name and requested fields, without the answers. It returned Saturday, 09:40 and gate JF-3821. Local activity timestamps showed a DSH write and an Antigravity read.
+
+Both clients were explicitly prompted to use the tools on one PC. This checks a real handoff. It does not establish unattended capture or delivery across physical machines. No other AI client was used for live model testing in this run.
+
+Chrome checks used disposable data. They covered connecting and removing a Codex skill from an isolated profile, switching the dashboard language, setting project privacy, conflict resolution and a narrow viewport. Six user-level client configuration flows were exercised against temporary profiles. Observed activity is client-reported and may be missing for unlabelled calls.
+
+See [CI results by commit](https://github.com/RandomLJ/cloudmem/actions/workflows/tests.yml) for platform-specific checks. Earlier validation below describes earlier builds.
+
 # 0.7 development checks
 
 On 2026-12-23 the Windows checkout passed 112 Python tests, 8 Node tests, Chrome desktop and narrow-screen checks, and the loopback WebDAV suite. An offline wheel installation outside the checkout passed the CLI, packaged assets, upgrade, downgrade and mixed-version tests. Two isolated local homes exercised automatic publication, subsequent edits, withdrawals, and attachment retrieval after binding a default library to a shared directory.

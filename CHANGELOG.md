@@ -1,8 +1,13 @@
 # Changelog
 
-## Unreleased
+## 1.0.0 - 2026-12-24
 
-Development toward 0.7.0. Shared change files are unchanged. Existing local indexes are backed up and upgraded automatically.
+### First session
+
+- Install the release wheel with a standalone Python installer that checks its GitHub SHA-256 digest and uses a dedicated environment.
+- Connect and disconnect user-level AI clients in the local dashboard. Preview permissions and inspect activity without retaining prompts in the activity log.
+- Switch between Chinese and English. Open project details, review the timeline, copy current non-conflicting records for handoff, and restrict a project to local storage.
+- Deduplicate repeated automatic suggestions, preserve reviewed corrections and prioritize relevant project progress on continuation requests.
 
 ### Added
 

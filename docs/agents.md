@@ -1,8 +1,12 @@
 # Agent setup and handoff
 
-## Quick connect (development branch)
+## Quick connect
 
-> **Release boundary:** `cloudmem connect` and automatic five-category local memory live on the **development branch** (installed from a local source checkout). Stable release `v0.6.0` uses the `[desktop]` extra for MCP and manual setup only.
+On 1.0, use [the installer](install.md) or a checkout. The dashboard's **AI assistants** dialog supports user-level connections. It previews the target files and requests confirmation before applying changes. The CLI also supports workspace and profile selection.
+
+- `cloudmem activity` shows user-level configuration and the latest observed read and write per client. Activity stays in the local home. Timestamps are operational hints, not authenticated identities. Unlabelled MCP calls appear under Shared MCP.
+- `cloudmem disconnect codex --dry-run` previews removal. Drop `--dry-run` to remove a matching user-level setup. Restart the client. Custom files, other installations and workspace settings may need manual changes. For DSH, specify `--profile NAME` to limit removal to one matching profile.
+- Open a project to copy a handoff. Drafts are flagged and unresolved alternatives are omitted. Check the clipboard content before sharing. **Keep local only** applies to matching topics, including future records and pending changes. Existing shared copies persist.
 
 In a Python 3.10+ virtual environment, install from the checkout and inspect the plan.
 

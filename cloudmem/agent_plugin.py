@@ -151,8 +151,14 @@ def configure_agent(path, home, *, writable=False, artifact_directory=None, remo
     servers = config["mcpServers"]
     original = _stdio_command(home.resolve(), writable, artifact_directory)
     entry = _stdio_command(home.resolve(), writable, artifact_directory, smart=smart)
+    unlabelled = dict(entry, args=list(entry["args"]))
+    if smart:
+        for name, config_path in CLIENT_CONFIGS.items():
+            if path.parts[-len(Path(config_path).parts):] == Path(config_path).parts:
+                entry["args"][5:5] = ["--client-id", name]
+                break
     present = "cloudmem" in servers
-    upgrade = smart and not remove and present and servers["cloudmem"] == original
+    upgrade = smart and not remove and present and servers["cloudmem"] in (original, unlabelled) and servers["cloudmem"] != entry
     if present and servers["cloudmem"] != entry and not upgrade:
         raise ValueError("已有不同的 CloudMem 配置，请用原来的 --home 和权限参数卸载，或手动检查")
     result = {"config": str(path), "writable": writable, "preview": preview}
@@ -184,6 +190,8 @@ def _binding(entry, home):
     if args[3] != str(home):
         return {"status": "different_home"}
     tail = args[5:]
+    if len(tail) >= 2 and tail[0] == "--client-id" and tail[1] in CLIENT_CONFIGS:
+        tail = tail[2:]
     smart = tail[-1:] == ["--smart"]
     if smart:
         tail = tail[:-1]
@@ -281,12 +289,14 @@ def _stdio_command(home, writable, artifact_directory, *, smart=False):
     return {"command": sys.executable, "args": args}
 
 
-def _skill_markdown(home: Path, *, writable: bool, artifact_directory: Path | None, cli_only=False) -> str:
+def _skill_markdown(home: Path, *, writable: bool, artifact_directory: Path | None, cli_only=False, codex=False) -> str:
     if os.name == "nt":
         python, folder = (v.replace("'", "''") for v in (sys.executable, str(home)))
         cli = f"& '{python}' -m cloudmem --home '{folder}'"
     else:
         cli = f"{shlex.quote(sys.executable)} -m cloudmem --home {shlex.quote(str(home))}"
+    if codex:
+        cli += " --client-id codex"
     mode = "writable" if writable else "read-only"
     write_section = (
         "- **Save (`remember`)**: Save durable decisions only when the user asks to remember or confirm one. "
@@ -306,6 +316,8 @@ def _skill_markdown(home: Path, *, writable: bool, artifact_directory: Path | No
         f"- Attachments are confined to `{artifact_directory.resolve()}` (`download_attachment` and `files`).\n"
         if writable and artifact_directory is not None else ""
     )
+    if writable and cli_only:
+        write_section += f'   - On explicit request use `{cli} remember "<text>" --topic "<project>" --title "<title>"`.\n'
     return (
         "---\n"
         "name: cloudmem\n"

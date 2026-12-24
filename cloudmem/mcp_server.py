@@ -4,6 +4,7 @@ from pathlib import Path
 import subprocess
 from typing import Any, Literal
 
+from . import activity
 from .core import CloudMem, ID, wants_refresh
 from .files import component
 
@@ -15,11 +16,17 @@ def _inside(root: Path, path: Path) -> Path:
     return resolved
 
 
-def create_server(home: Path, artifact_directory: Path | None = None, *, read_only=False, smart=False):
+def create_server(home: Path, artifact_directory: Path | None = None, *, read_only=False, smart=False,
+                  client_id=None):
     from mcp.server.fastmcp import FastMCP
     from mcp.types import ToolAnnotations
 
     client = CloudMem(home)
+    source_id = client_id if isinstance(client_id, str) and client_id in activity.CLIENT_IDS else activity.UNKNOWN_MCP_ID
+
+    def mark(operation):
+        activity.record(home, source_id, operation)
+
     artifact_root = artifact_directory.resolve(strict=True) if artifact_directory else None
     if artifact_root is not None and not artifact_root.is_dir():
         raise ValueError("附件目录必须是已存在的目录")
@@ -58,15 +65,19 @@ def create_server(home: Path, artifact_directory: Path | None = None, *, read_on
         """
         if not query.strip() or len(query) > 500:
             raise ValueError("查询需包含 1 至 500 个字符")
-        return client.lookup(query, refresh=refresh or wants_refresh(query),
-                             include_history=include_history, compact=True, limit=limit)
+        result = client.lookup(query, refresh=refresh or wants_refresh(query),
+                               include_history=include_history, compact=True, limit=limit)
+        mark("read")
+        return result
 
     @server.tool(annotations=local_read)
     def read_record(record_id: str) -> str:
         """Read the Markdown, source and attachment names for a result from recall."""
         if not ID.fullmatch(record_id):
             raise ValueError("请输入有效的 CloudMem 记录 ID")
-        return client.open(record_id)
+        result = client.open(record_id)
+        mark("read")
+        return result
 
     if read_only:
         return server
@@ -89,8 +100,11 @@ def create_server(home: Path, artifact_directory: Path | None = None, *, read_on
             if files and not artifact_root and base in {Path.home(), Path(base.anchor)}:
                 raise ValueError("请指定工作区或专用附件目录")
             paths = [str(base / name) for name in files or []]
-            return suggest(client, kind, topic, title, summary, source="MCP",
-                           files=paths, allowed_roots=[base])
+            result = suggest(client, kind, topic, title, summary, source="MCP",
+                             files=paths, allowed_roots=[base])
+            if result.get("status") in ("queued", "suggested"):
+                mark("write")
+            return result
 
     @server.tool(annotations=local_write)
     def remember(
@@ -116,9 +130,12 @@ def create_server(home: Path, artifact_directory: Path | None = None, *, read_on
         if supersedes:
             if len(supersedes) > 5 or any(not isinstance(item, str) or not ID.fullmatch(item) for item in supersedes):
                 raise ValueError("supersedes 需要最多五个有效的 CloudMem 记录 ID")
-        return client.queue({"topic": topic, "title": title, "summary": summary, "state": state,
-                             "source": source, "previous": previous, "supersedes": supersedes or [],
-                             "files": paths})
+        result = client.queue({"topic": topic, "title": title, "summary": summary, "state": state,
+                               "source": source, "previous": previous, "supersedes": supersedes or [],
+                               "files": paths})
+        if result.get("status") == "queued":
+            mark("write")
+        return result
 
     @server.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorldHint=True))
     def forget(record_id: str) -> dict[str, Any]:
@@ -128,6 +145,7 @@ def create_server(home: Path, artifact_directory: Path | None = None, *, read_on
         if not ID.fullmatch(record_id):
             raise ValueError("请输入有效的 CloudMem 记录 ID")
         result = client.forget(record_id, source="MCP")
+        mark("write")
         if smart:
             from .memory import autosync_forget
             return autosync_forget(client, result)
@@ -149,6 +167,8 @@ def create_server(home: Path, artifact_directory: Path | None = None, *, read_on
             if not ID.fullmatch(record_id) or component(filename, 100) != filename:
                 raise ValueError("请输入有效的记录 ID 和附件名")
             destination = _inside(artifact_root, artifact_root / "cloudmem-downloads" / record_id / filename)
-            return client.open(record_id, filename, destination)
+            result = client.open(record_id, filename, destination)
+            mark("read")
+            return result
 
     return server

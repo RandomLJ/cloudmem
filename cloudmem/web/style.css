@@ -223,3 +223,80 @@ input:read-only{background:#f4f7f5}
   .candidate-foot{flex-direction:column;align-items:stretch}
   .candidate-actions{justify-content:flex-end}
 }
+
+/* Scoped project overview & bilingual layout polish */
+#overview.is-project{padding:12px 28px;background:#f7fbf9;gap:0}
+.ov-proj-header{background:var(--surface);border:1px solid var(--line);border-radius:13px;padding:12px 16px;display:flex;flex-direction:column;gap:9px;box-shadow:0 1px 3px #103a3508}
+.ov-proj-top{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.ov-proj-identity{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0;flex:1 1 auto}
+.ov-proj-name{font-size:15.5px;font-weight:680;color:var(--ink);letter-spacing:-.2px;overflow-wrap:anywhere}
+.ov-proj-sources{display:inline-flex;align-items:center;gap:5px;flex-wrap:wrap;min-width:0}
+.ov-meta-label{font-size:11.5px;color:var(--muted);font-weight:600;white-space:nowrap}
+.ov-proj-actions{display:flex;align-items:center;gap:7px;flex-wrap:wrap;flex:none}
+.ov-btn{padding:5px 11px;font-size:12.5px;border-radius:9px;white-space:nowrap;line-height:1.45}
+.ov-btn.is-local{background:#edf4f1;border-color:#b8d1c7;color:var(--ink)}
+.ov-btn.is-local:hover{background:#e1eee8;border-color:#93beae}
+.ov-draft-tag{background:#f5f1e6;color:#6c5726;border:1px solid #e6dcc2}
+
+.ov-progress{width:100%;text-align:left;padding:9px 12px;border-radius:10px;background:#f7fbf9;border:1px solid #e2ece7;display:flex;flex-direction:column;gap:3px}
+button.ov-progress:hover{background:#eef7f3;border-color:#a5c7b9}
+.ov-progress.is-empty{color:var(--muted);font-size:13px;padding:8px 12px}
+.ov-progress-head{display:flex;align-items:center;gap:7px;flex-wrap:wrap;min-width:0}
+.ov-progress-label{font-size:11.5px;font-weight:650;color:var(--green);letter-spacing:.01em;white-space:nowrap}
+.ov-progress-title{font-size:13px;font-weight:600;color:var(--ink);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:0 1 auto}
+.ov-progress-date{margin-left:auto;font-size:11.5px;color:var(--muted);white-space:nowrap}
+.ov-progress-summary{margin:0;font-size:13px;line-height:1.5;color:var(--ink-soft);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+
+.ov-stats{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.ov-stat{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;font-size:12.5px;background:var(--canvas);border:1px solid var(--line);color:var(--ink-soft);white-space:nowrap;line-height:1.4}
+.ov-stat b{font-size:11.5px;font-weight:650;color:var(--ink);background:#e7efec;padding:0 6px;border-radius:999px;line-height:1.55}
+.ov-stat:hover{background:#edf5f1;border-color:#a5c7b9;color:var(--ink)}
+.ov-stat.active{background:var(--pale);border-color:#278365;color:var(--green);font-weight:600}
+.ov-stat.active b{background:var(--green);color:white}
+.ov-stat.ov-stat-warn{background:#fffbf1;border-color:var(--warm-line);color:var(--warm-ink)}
+.ov-stat.ov-stat-warn b{background:#f6deb4;color:var(--warm-ink)}
+.ov-stat.ov-stat-warn:hover{background:var(--warm);border-color:#dfb674}
+.ov-stat.ov-stat-warn.active{background:var(--warm);border-color:#d89c45;color:var(--warm-ink);font-weight:600}
+.ov-stat.ov-stat-warn.active b{background:#a35b0a;color:white}
+
+/* Bilingual label & language-switch ergonomics */
+header{gap:10px 14px}
+.header-title{flex:1 1 auto;min-width:140px}
+.header-tools{gap:8px;justify-content:flex-end}
+#query{width:clamp(190px,24vw,310px)}
+#review,#refresh,#add,#paused-pill{white-space:nowrap}
+#lang-toggle{padding:7px 11px;min-width:46px;justify-content:center;border-radius:10px;font-size:12.5px;font-weight:650;background:#eff7f3;border:1px solid #c6ddd3;color:var(--green);white-space:nowrap;line-height:1.4}
+#lang-toggle:hover{background:#dff0e8;border-color:#93beae;color:var(--green-hover)}
+.sync-actions{grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr)}
+#sync,#pull{white-space:nowrap;min-width:0;padding:7px 6px;font-size:12px}
+#settings{gap:8px;min-width:0}
+#settings b{white-space:nowrap}
+#count,.tag,.actions button{white-space:nowrap}
+.card .row{flex-wrap:nowrap;gap:8px}
+.card .row .tag{flex:none}
+.ov-projects{grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr))}
+
+@media(max-width:980px){
+  body{grid-template-columns:214px minmax(0,1fr)}
+  #query{width:clamp(160px,24vw,240px)}
+  #overview.is-project{padding:10px 18px}
+  .ov-proj-header{padding:11px 13px}
+}
+@media(max-width:780px){
+  body{display:block;height:auto}
+  header{gap:8px}
+  .header-title{width:100%;flex:none;min-width:0}
+  .header-tools{width:100%;margin-left:0;justify-content:flex-start}
+  #query{width:100%;flex:1 1 100%}
+  #review,#refresh,#add,#lang-toggle{padding:6px 10px;font-size:13px}
+  #overview.is-project{padding:10px 14px}
+  .ov-proj-header{padding:10px 12px;gap:8px}
+  .ov-proj-top{align-items:flex-start;gap:8px}
+  .ov-proj-actions{width:100%;justify-content:flex-start}
+  .ov-btn{padding:5px 10px}
+  .ov-progress{padding:8px 10px}
+  .ov-progress-summary{-webkit-line-clamp:2}
+  .ov-stats{flex-wrap:nowrap;overflow-x:auto;padding-bottom:2px;-webkit-overflow-scrolling:touch}
+  .ov-stat{flex:none}
+  .ov-projects{display:flex;overflow:auto;scroll-snap-type:x proximity}
+}
