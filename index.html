@@ -1,0 +1,35 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CloudMem · Local project memory for AI agents</title>
+<meta name="description" content="Try a project handoff between two AI assistants. Keep decisions, files and revision history on your computer with CloudMem.">
+<meta property="og:image" content="https://randomlj.github.io/cloudmem/cover.png">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f7f8f2;color:#142e2b;font:16px/1.5 Arial,"Microsoft YaHei",sans-serif}main,nav,footer{max-width:1120px;margin:auto;width:92%}nav,footer,.row,.actions{display:flex;align-items:center;justify-content:space-between;gap:12px}nav{padding:22px 0;border-bottom:1px solid #ccd8cf}a{color:inherit;text-underline-offset:4px}nav a,.button{text-decoration:none}nav strong{font-size:23px;letter-spacing:-1px;display:flex;align-items:center;gap:9px;margin-right:auto}svg{width:36px}button,.button,select{cursor:pointer;color:inherit;background:transparent;border:1px solid #aabbb3;border-radius:9px;padding:9px 16px;font-family:inherit;font-weight:bold;font-size:15px}button:hover,.button:hover,select:hover{box-shadow:0 0 0 3px #68dbb56b}header{text-align:center;padding:48px 0 32px}h1{font-size:clamp(34px,5vw,70px);line-height:1.12;letter-spacing:-.055em;margin:0}em{font-style:normal;color:#00785e}header p{font-size:19px;margin:16px auto 0;max-width:720px;color:#46615b}section{background:#112f2b;padding:32px 4%;border-radius:24px;color:#fff;background-image:radial-gradient(#ffffff12 1px,transparent 1px);background-size:18px 18px}.kicker{color:#92f3bf;font:bold 13px monospace;letter-spacing:1px}.layout{display:grid;grid-template-columns:1fr 78px 1fr;align-items:stretch;margin:24px 0}article{background:#fff;color:#163331;padding:24px;border-radius:15px;min-width:0;display:flex;flex-direction:column}h2{font-size:21px;margin:0 0 18px}small{font-size:14px;color:#b4cec6}article p{margin:0 0 18px;line-height:2}select{background:#e4f8ed;color:#006348;padding:5px 8px}article button{margin-top:auto;background:#163d37;color:white;padding:12px}button:disabled{cursor:default;background:#e9eeed;color:#576e69;border-color:transparent;box-shadow:none}.bridge{margin:auto;text-align:center;font-size:38px;color:#9efdc9}.actions{justify-content:center;margin:28px auto;flex-wrap:wrap}.primary{background:#03715b;color:white;border-color:#03715b;padding:13px 24px}.quiet{color:#c1e0d5;border:0;text-decoration:underline;padding:4px}.result{background:#dcf8e8;border-radius:9px;padding:12px;margin-top:auto;color:#105a44;font-weight:bold}.result small{display:block;color:#36675b;margin-top:6px;font-weight:400}footer{border-top:1px solid #ccd8cf;padding:20px 0 36px;color:#446058;font-size:14px;flex-wrap:wrap}#status{color:#b8f4d1}#stage{font-size:14px}.row{flex-wrap:wrap}
+@media(max-width:740px){nav{gap:8px}nav strong{font-size:19px}nav button{padding:7px}header{padding:30px 0 22px}header p{font-size:16px}.layout{grid-template-columns:1fr;margin:16px 0}.bridge{transform:rotate(90deg);line-height:1.2}article{padding:16px}section{padding:20px 4%}h2{margin-bottom:8px;font-size:18px}article p{margin-bottom:10px}.kicker{font-size:11px}}
+</style>
+<nav><strong><svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="12" fill="#103932"/><path d="M8 24L20 31L32 24M8 18L20 25L32 18" stroke="#94edbd" stroke-width="3" fill="none"/><path d="M7 13L20 6L33 13L20 20Z" fill="#94edbd"/></svg>CloudMem</strong><a href="https://github.com/RandomLJ/cloudmem">GitHub ↗</a><button id="lang">中文</button></nav>
+<main><header><h1 id="title"></h1><p id="desc"></p></header>
+<section><div class="row"><span class="kicker" id="demo"></span><small id="info"></small></div>
+<div class="layout"><article><h2>01　DeepSeek Harness</h2><p><label><span id="before"></span> <select id="delay"><option>5</option><option selected>15</option><option>30</option></select> <span id="after"></span></label></p><button id="save"></button></article>
+<div class="bridge" aria-hidden="true">⟶</div><article><h2>02　Antigravity</h2><p id="ask"></p><button id="read" disabled></button><div id="answer" class="result" hidden></div></article></div>
+<div class="row" id="stage"><span role="status" id="status"></span><button class="quiet" id="reset"></button></div></section>
+<div class="actions"><a id="start" class="button primary"></a><a id="proof" href="https://github.com/RandomLJ/cloudmem/blob/main/docs/validation.md"></a></div></main>
+<footer><span id="install"></span><a id="feedback" href="https://github.com/RandomLJ/cloudmem/issues/new"></a></footer>
+<script>
+const el=id=>document.getElementById(id),root='https://github.com/RandomLJ/cloudmem';
+let zh=location.search.includes('zh'),stage=0,saved;
+const t=(en,cn)=>zh?cn:en;
+function render(){
+ document.documentElement.lang=t('en','zh-CN');
+ el('title').innerHTML=t('Switch AI agents. <em>Keep your work.</em>','AI 可以换，<em>记忆跟你走。</em>');
+ const labels={lang:t('中文','English'),desc:t('Save a decision in one assistant and recall it in another. Review the original notes, files and versions on your own computer.','一个 AI 记下项目决定，另一个 AI 接着做。原文、文件和历史版本都能在本机查看。'),demo:t('INTERACTIVE EXAMPLE  /  ATLAS API','交互示例  /  ATLAS API'),info:t('Simulation only · No model calls or data sent by this demo','模拟交接 · 无需安装，不调用模型，操作数据不上传'),before:t('Remember this for Atlas. If a request times out, retry after','请记住 Atlas 的约定。请求超时后，等待'),after:t('seconds.','秒再重试。'),save:stage?t('✓ Decision saved','✓ 已记录约定'):t('Save to CloudMem','记入 CloudMem'),ask:t('New chat · Check CloudMem for Atlas. How long should I wait before retrying?','新对话 · 帮我查一下 CloudMem，Atlas 请求超时后多久重试？'),read:t('Recall in a new chat','在新对话中找回'),reset:t('Start over','重新体验'),status:[t('Choose a delay, then save the decision.','选一个等待时间，保存这条约定。'),t('Saved. Try recalling it in the second assistant.','保存成功。现在让第二个助手找回约定。'),t('Handoff complete. Try another delay or install CloudMem.','交接完成。可以换个时间再试，或安装 CloudMem。')][stage],start:t('Install CloudMem 1.0 →','安装 CloudMem 1.0 →'),proof:t('See the real client test ↗','查看真实客户端测试 ↗'),install:t('MIT · Python 3.10+ · Local storage is plaintext. Use fictional data to try it.','MIT · Python 3.10+ · 本地明文存储，建议用虚构数据试用。'),feedback:t('Share feedback on GitHub ↗','到 GitHub 反馈体验 ↗')};
+ for(const [key,value] of Object.entries(labels))el(key).textContent=value;
+ el('start').href=root+t('#install-cloudmem-10','/blob/main/README.zh-CN.md#安装-cloudmem-10');
+ el('delay').disabled=el('save').disabled=stage>0;el('read').disabled=stage!==1;el('read').hidden=stage===2;el('answer').hidden=stage!==2;
+ el('answer').innerHTML=stage===2?t('Wait '+saved+' seconds before retrying.<small>Source · Atlas / DeepSeek Harness / v1</small>','等待 '+saved+' 秒后重试。<small>来源 · Atlas / DeepSeek Harness / v1</small>'):'';
+}
+el('save').onclick=()=>{saved=Number(el('delay').value);stage=1;render();el('read').focus()};
+el('read').onclick=()=>{stage=2;render();el('reset').focus()};
+el('reset').onclick=()=>{stage=0;saved=null;render();el('delay').focus()};
+el('lang').onclick=()=>{zh=!zh;render()};render();
+</script></html>
+
