@@ -1,10 +1,14 @@
 # CloudMem
 
-**换个 AI，接着上次的工作。**
+**AI 可以换，记忆跟你走。** 在一个 AI 里记下项目决定，换个助手就能查到当时的约定。原文、版本和文件保存在本机，你可以随时检查、修改和删除。
 
-[English](README.md) · [接入指南](docs/agents.md) · [测试记录](docs/validation.md) · [MIT](LICENSE)
+[免安装交互演示](https://randomlj.github.io/cloudmem/?zh) · [立即安装](#安装-cloudmem-10) · [接入指南](docs/agents.md) · [English](README.md) · [MIT](LICENSE)
 
-CloudMem 把项目进展、决定、经验、个人偏好和交付文件放在本机。比如你在一个 AI 里定好活动排期，换另一个 AI 打开同一项目，问「上次定在几点？接下来还要通知谁？」它就可以查找之前保存的记录。
+[![交互模拟：在 DeepSeek Harness 里记下重试时间，在 Antigravity 新对话里找回](docs/handoff-zh.gif)](https://randomlj.github.io/cloudmem/?zh)
+
+**实测交接**　我们让 DeepSeek Harness 保存一份虚构的现场安排，再请 Antigravity 在新会话里查 CloudMem。提问里没给答案，它找到了周六、09:40 和门禁编号 JF-3821。[同一台电脑上显式调用工具的测试记录](docs/validation.md)
+
+支持接入 Codex、Claude Code、Cursor、Gemini CLI、Antigravity 和 DeepSeek Harness。首次试用只需一台电脑，无需配置云盘。本地 SQLite 明文存储，主动调取的内容可能发给当前模型。请先用虚构数据体验。
 
 ## 安装 CloudMem 1.0
 
@@ -19,6 +23,8 @@ python install.py --dashboard
 1. 打开「AI 助手」，选择要接入的客户端，检查文件路径和权限后确认。重启客户端并新建对话。
 2. 对第一个 AI 说「请用 CloudMem 记住，周六上午十点开场，工作人员提前二十分钟到场」。
 3. 用另一个已接入的 AI 打开同一项目，问「查一下 CloudMem，工作人员几点到场？」预期答案是 **上午 9:40**。回到「AI 助手」查看最近读写时间，打开项目查看原文、对照版本或复制交接内容。
+
+**明天继续**　结束工作时说「请用 CloudMem 记下今天确定的方案和下一步」。下次在同一项目的新对话里问「查 CloudMem，上次为什么这么定？下一步做什么？请附原文」。只有一个助手也能试。
 
 从源码安装时，在 Python 3.10+ 虚拟环境里执行 `python -m pip install ".[mcp,dsh]"`，然后运行 `cloudmem ui`。也可用 `cloudmem connect --dry-run` 预览接入计划。
 

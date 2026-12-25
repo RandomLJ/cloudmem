@@ -1,10 +1,14 @@
 # CloudMem
 
-**Pick up a project in another AI client.**
+**Switch AI agents. Keep your work.** Save a project decision in one assistant and recall it in another. Review earlier versions and manage notes and files on your computer.
 
-[简体中文](README.zh-CN.md) · [Agent setup](docs/agents.md) · [Test results](docs/validation.md) · [MIT](LICENSE)
+[Try the interactive demo](https://randomlj.github.io/cloudmem/) · [Install](#install-cloudmem-10) · [Agent setup](docs/agents.md) · [简体中文](README.zh-CN.md) · [MIT](LICENSE)
 
-CloudMem keeps project updates, decisions, lessons, preferences and files in a local SQLite library. Agree on an event schedule with one agent, open the project in another, and ask when volunteers should arrive. The second agent can retrieve the saved plan and its source.
+[![Simulated handoff of a retry delay from DeepSeek Harness to a fresh Antigravity chat](docs/handoff.gif)](https://randomlj.github.io/cloudmem/)
+
+**Tested with real clients.** DeepSeek Harness saved a fictional site visit. In a fresh chat, Antigravity retrieved Saturday, 09:40 and gate JF-3821 without those answers in the question. [See the single-PC test with explicit tool requests](docs/validation.md).
+
+Connect Codex, Claude Code, Cursor, Gemini CLI, Antigravity or DeepSeek Harness. Start on one computer without cloud storage. Local SQLite data is plaintext and recalled content may reach your model. Try fictional data first.
 
 ## Install CloudMem 1.0
 
@@ -19,6 +23,8 @@ The installer verifies the release wheel and creates a private Python environmen
 1. Choose **AI assistants** in the dashboard. Select a client and review the permissions and files. Restart the client and start a new chat. Switch the dashboard to English with **EN**.
 2. Ask it to use CloudMem to remember that doors open Saturday at 10 am and staff arrive 20 minutes early.
 3. Open the same project in another connected client. Ask it to check CloudMem for the staff arrival time. Look for **9:40 am**. Open **AI assistants** to check the last read and write. Open the project to review the original record, compare versions or copy a handoff.
+
+**Come back tomorrow.** End a session with “Use CloudMem to save today’s decision, its rationale and the next step.” In a fresh chat for the same project, ask “Check CloudMem. What did we decide, why, and what comes next? Show the source.” This also works with one connected assistant.
 
 For a source checkout, activate a Python 3.10+ virtual environment and run `python -m pip install ".[mcp,dsh]"`, then `cloudmem ui`. To preview client setup in the terminal run `cloudmem connect --dry-run`.
 
