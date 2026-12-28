@@ -126,6 +126,7 @@ h3{font-size:14px;margin:26px 0 11px;color:var(--ink)}
 .file{display:inline-flex;align-items:center;gap:6px;margin:0 8px 8px 0}
 
 .onboarding{max-width:740px;margin:18px auto;padding:8px 0}
+.onboarding summary{cursor:pointer;color:var(--ink-soft);padding:8px 0}
 .onboarding h1{font-size:24px;margin:0 0 12px}
 .onboarding p{line-height:1.7;color:var(--ink-soft)}
 .cmd-box{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:10px;background:white;border:1px solid #cde0d7;margin-top:auto}

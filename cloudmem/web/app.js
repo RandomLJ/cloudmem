@@ -819,15 +819,16 @@ function renderOnboarding() {
   ));
   copyBtn.id = 'copy-connect';
   cmdBox.append(cmdCode, copyBtn);
+  const terminal = element('details');
+  terminal.append(element('summary', tr('用终端接入', 'Connect from a terminal')), cmdBox);
   wrap.append(
-    element('h1', tr('接入常用的 AI', 'Connect your AI tools')),
+    element('h1', tr('从一个助手开始', 'Start with one assistant')),
     button(tr('选择 AI 助手', 'Choose AI assistants'), () => openClients(), 'primary'),
-    element('p', tr('也可在 CloudMem 环境的终端运行，确认后重启客户端。', 'Or run this in your CloudMem environment, confirm and restart your client.')),
-    cmdBox,
     element('p', tr(
-      '试一次交接。在第一个 AI 里说「请用 CloudMem 记住，周六十点开场，提前二十分钟到场」。再换 AI 打开同一项目，问「查一下 CloudMem，我应该几点到场？」',
-      'Try a handoff. Tell one assistant “Use CloudMem to remember that doors open Saturday at 10 am and I need to arrive 20 minutes early.” Open the same project in another assistant and ask “Check CloudMem. When should I arrive?”'
+      '接入后重启助手，说「用 CloudMem 记住，周六 9:40 到场」。新开对话或换 AI，问「查 CloudMem，我几点到？」',
+      'Restart the connected assistant. Say “Use CloudMem to remember I arrive Saturday at 9:40.” In a new chat or another assistant, ask “Check CloudMem. When do I arrive?”'
     )),
+    terminal,
   );
   return wrap;
 }

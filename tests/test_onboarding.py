@@ -230,6 +230,35 @@ class ConnectOnboarding(unittest.TestCase):
         receiver.sync(pull_only=True)
         self.assertFalse(receiver.recall("音频已校准"))
 
+    def test_codex_upgrade_only_recognizes_our_own_skill(self):
+        from cloudmem.activity import _configured
+
+        path = self.root / ".codex/skills/cloudmem/SKILL.md"
+        path.parent.mkdir(parents=True)
+        def generated(home):
+            skill = agent_plugin._skill_markdown(home, writable=True, artifact_directory=None, cli_only=True)
+            return "".join(line for line in skill.splitlines(True)
+                           if "On explicit request use" not in line).encode()
+
+        legacy = generated(self.home).replace(b"\n", b"\r\n")
+        for other in (generated(self.root / "other"), legacy + b"My rules", legacy.replace(b"writable", b"read-only")):
+            path.write_bytes(other)
+            self.cli("connect", "codex", "--yes", fails=True)
+            self.assertEqual(path.read_bytes(), other)
+        path.write_bytes(legacy)
+        preview = self.cli("connect", "codex", "--dry-run")
+        self.assertEqual(preview["clients"]["codex"]["action"], "upgrade")
+        self.assertEqual(path.read_bytes(), legacy)
+        self.assertFalse(self.home.exists())
+        self.cli("connect", "codex", "--yes")
+        self.assertIn(b"--client-id codex", path.read_bytes())
+        crlf = path.read_bytes().replace(b"\n", b"\r\n")
+        path.write_bytes(crlf)
+        self.assertTrue(_configured(self.root, self.home, "codex"))
+        result = self.cli("connect", "codex", "--yes")
+        self.assertEqual(result["clients"]["codex"]["action"], "unchanged")
+        self.assertEqual(path.read_bytes(), crlf)
+
     def test_preserves_custom_client_files_before_any_writes(self):
         for filename in (".cursor/rules/cloudmem.mdc", ".codex/skills/cloudmem/SKILL.md"):
             path = self.root / filename

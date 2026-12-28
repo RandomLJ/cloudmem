@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Start with one assistant. The empty dashboard keeps the terminal command under an expandable section.
+- Reconnect an unmodified 0.7 Codex skill for the same Python and library without manually replacing the file. Custom skills still require review.
+
 ## 1.0.1 - 2026-12-28
 
 - Restart an outdated dashboard worker when reopening CloudMem after an upgrade or switching installations. This keeps the page and its assets on the same version.

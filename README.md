@@ -1,12 +1,10 @@
 # CloudMem
 
-[![Tests](https://github.com/RandomLJ/cloudmem/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/RandomLJ/cloudmem/actions/workflows/tests.yml) · [v1.0.1](https://github.com/RandomLJ/cloudmem/releases/latest) · Python 3.10+
+[![Tests](https://github.com/RandomLJ/cloudmem/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/RandomLJ/cloudmem/actions/workflows/tests.yml) · [Latest release](https://github.com/RandomLJ/cloudmem/releases/latest) · Python 3.10+ · [MIT](LICENSE)
 
 **Switch AI agents. Keep your work.** Save a project decision in one assistant and recall it in another. Review earlier versions and manage notes and files on your computer.
 
-[Try the interactive demo](https://randomlj.github.io/cloudmem/) · [Install](#install-cloudmem-10) · [Agent setup](docs/agents.md) · [简体中文](README.zh-CN.md) · [MIT](LICENSE)
-
-[Watch the one-minute handoff (Chinese)](https://randomlj.github.io/cloudmem/#video) · [Try a coding exercise](examples/agent-handoff/) · [Share your result](https://github.com/RandomLJ/cloudmem/issues/new?template=first-handoff.md)
+[Try the interactive demo](https://randomlj.github.io/cloudmem/) · [Install](#install-cloudmem-10) · [Watch the one-minute handoff (Chinese)](https://randomlj.github.io/cloudmem/#video) · [简体中文](README.zh-CN.md)
 
 [![Simulated handoff of a retry delay from DeepSeek Harness to a fresh Antigravity chat](docs/handoff.gif)](https://randomlj.github.io/cloudmem/)
 
@@ -24,11 +22,11 @@ python install.py --dashboard
 
 The installer verifies the release wheel and creates a private Python environment with the MCP and DSH dependencies. It prints the full path to the CLI. Use that path in place of `cloudmem` below if the environment is not active. [Installation options and a prompt for your AI assistant](docs/install.md).
 
-1. Choose **AI assistants** in the dashboard. Select a client and review the permissions and files. Restart the client and start a new chat. Switch the dashboard to English with **EN**.
-2. Ask it to use CloudMem to remember that doors open Saturday at 10 am and staff arrive 20 minutes early.
-3. Open the same project in another connected client. Ask it to check CloudMem for the staff arrival time. Look for **9:40 am**. Open **AI assistants** to check the last read and write. Open the project to review the original record, compare versions or copy a handoff.
+1. Under **AI assistants**, select one client, review permissions and confirm. Restart it.
+2. Say “Use CloudMem to remember I arrive Saturday at 9:40.”
+3. In a new chat or another connected assistant, ask “Check CloudMem. When do I arrive?” Verify **9:40** against the saved note.
 
-**Come back tomorrow.** End a session with “Use CloudMem to save today’s decision, its rationale and the next step.” In a fresh chat for the same project, ask “Check CloudMem. What did we decide, why, and what comes next? Show the source.” This also works with one connected assistant.
+[Try a coding exercise](examples/agent-handoff/) · [Share your result](https://github.com/RandomLJ/cloudmem/issues/new?template=first-handoff.md)
 
 For a source checkout, activate a Python 3.10+ virtual environment and run `python -m pip install ".[mcp,dsh]"`, then `cloudmem ui`. To preview client setup in the terminal run `cloudmem connect --dry-run`.
 

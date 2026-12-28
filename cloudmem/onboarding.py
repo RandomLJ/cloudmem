@@ -245,11 +245,26 @@ def _detect_extra_clients(root):
     return found
 
 
-def _install_file(path, content, preview):
+def _codex_skill(home, *, legacy=False):
+    # 0.7 predates both client attribution and the CLI save example.
+    return _skill_markdown(home, writable=True, artifact_directory=None, cli_only=True,
+                           codex=not legacy, legacy=legacy).encode()
+
+
+def _matches_file(path, content):
+    return (not path.is_symlink() and path.is_file()
+            and path.read_bytes().replace(b"\r\n", b"\n") == content)
+
+
+def _install_file(path, content, preview, *, upgrade_from=None):
     if path.is_symlink() or path.exists():
-        if path.is_symlink() or not path.is_file() or path.read_bytes() != content:
+        if _matches_file(path, content):
+            return "unchanged"
+        if upgrade_from is None or not _matches_file(path, upgrade_from):
             raise ValueError(f"已有不同的配置，未覆盖 {path}")
-        return "unchanged"
+        if not preview:
+            atomic_write(path, content)
+        return "upgrade"
     if not preview:
         atomic_write(path, content, immutable=True)
     return "install"
@@ -260,9 +275,9 @@ def _configure_extra(key, root, home, artifact, *, preview):
     result = dict(writable=True, preview=preview, restart_required=key != CODEX)
     if key == CODEX:
         path = root / ".codex/skills/cloudmem/SKILL.md"
-        content = _skill_markdown(home, writable=True, artifact_directory=None, cli_only=True, codex=True).encode()
-        action = _install_file(path, content, preview)
-        ok = preview or path.read_bytes() == content
+        content = _codex_skill(home)
+        action = _install_file(path, content, preview, upgrade_from=_codex_skill(home, legacy=True))
+        ok = preview or _matches_file(path, content)
     else:
         path = root / CLIENT_CONFIGS[key]
         result["smart"] = True
@@ -285,7 +300,7 @@ def _configure_extra(key, root, home, artifact, *, preview):
             if key == CLAUDE:
                 ok = ok and configure_claude_hooks(hooks, home, preview=True)["status"] == "unchanged"
             elif key == CURSOR:
-                ok = ok and rule.read_bytes() == cursor_rule_markdown(home)
+                ok = ok and _matches_file(rule, cursor_rule_markdown(home))
     result.update(config=str(path), action=action, status="preview")
     if not preview:
         result.update(verified=ok, status="configured" if ok else "needs_attention")
@@ -360,7 +375,7 @@ def disconnect(home, key, *, dry_run=False, profile=None):
         generated = None
         if key == CODEX:
             generated = root / ".codex/skills/cloudmem/SKILL.md"
-            content = _skill_markdown(home, writable=True, artifact_directory=None, cli_only=True, codex=True).encode()
+            content = _codex_skill(home)
         if key == CURSOR:
             generated = root / ".cursor/rules/cloudmem.mdc"
             content = cursor_rule_markdown(home)

@@ -1,12 +1,10 @@
 # CloudMem
 
-[![Tests](https://github.com/RandomLJ/cloudmem/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/RandomLJ/cloudmem/actions/workflows/tests.yml) · [v1.0.1](https://github.com/RandomLJ/cloudmem/releases/latest) · Python 3.10+
+[![Tests](https://github.com/RandomLJ/cloudmem/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/RandomLJ/cloudmem/actions/workflows/tests.yml) · [最新版本](https://github.com/RandomLJ/cloudmem/releases/latest) · Python 3.10+ · [MIT](LICENSE)
 
 **AI 可以换，记忆跟你走。** 在一个 AI 里记下项目决定，换个助手就能查到当时的约定。原文、版本和文件保存在本机，你可以随时检查、修改和删除。
 
-[免安装交互演示](https://randomlj.github.io/cloudmem/?zh) · [立即安装](#安装-cloudmem-10) · [接入指南](docs/agents.md) · [English](README.md) · [MIT](LICENSE)
-
-[观看 60 秒实测](https://randomlj.github.io/cloudmem/?zh#video) · [动手补一个测试](examples/agent-handoff/README.md#中文练习) · [反馈试用体验](https://github.com/RandomLJ/cloudmem/issues/new?template=first-handoff.md)
+[免安装交互演示](https://randomlj.github.io/cloudmem/?zh) · [立即安装](#安装-cloudmem-10) · [观看 60 秒实测](https://randomlj.github.io/cloudmem/?zh#video) · [English](README.md)
 
 [![交互模拟：在 DeepSeek Harness 里记下重试时间，在 Antigravity 新对话里找回](docs/handoff-zh.gif)](https://randomlj.github.io/cloudmem/?zh)
 
@@ -24,11 +22,11 @@ python install.py --dashboard
 
 安装器会校验安装包，创建独立环境并安装 MCP 和 DSH 依赖。终端会列出完整的命令路径。若未激活环境，请用该路径替换下文的 `cloudmem`。[其他安装方式与 AI 代安装提示词](docs/install.md)。
 
-1. 打开「AI 助手」，选择要接入的客户端，检查文件路径和权限后确认。重启客户端并新建对话。
-2. 对第一个 AI 说「请用 CloudMem 记住，周六上午十点开场，工作人员提前二十分钟到场」。
-3. 用另一个已接入的 AI 打开同一项目，问「查一下 CloudMem，工作人员几点到场？」预期答案是 **上午 9:40**。回到「AI 助手」查看最近读写时间，打开项目查看原文、对照版本或复制交接内容。
+1. 在「AI 助手」里选择一个助手，检查权限并确认。重启助手。
+2. 对它说「用 CloudMem 记住，周六 9:40 到场」。
+3. 新开对话或换一个已接入的助手，问「查 CloudMem，我几点到？」核对答案 **9:40** 和记录原文。
 
-**明天继续**　结束工作时说「请用 CloudMem 记下今天确定的方案和下一步」。下次在同一项目的新对话里问「查 CloudMem，上次为什么这么定？下一步做什么？请附原文」。只有一个助手也能试。
+[动手补一个测试](examples/agent-handoff/README.md#中文练习) · [反馈试用体验](https://github.com/RandomLJ/cloudmem/issues/new?template=first-handoff.md)
 
 从源码安装时，在 Python 3.10+ 虚拟环境里执行 `python -m pip install ".[mcp,dsh]"`，然后运行 `cloudmem ui`。也可用 `cloudmem connect --dry-run` 预览接入计划。
 

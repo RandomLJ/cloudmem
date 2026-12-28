@@ -289,7 +289,7 @@ def _stdio_command(home, writable, artifact_directory, *, smart=False):
     return {"command": sys.executable, "args": args}
 
 
-def _skill_markdown(home: Path, *, writable: bool, artifact_directory: Path | None, cli_only=False, codex=False) -> str:
+def _skill_markdown(home: Path, *, writable: bool, artifact_directory: Path | None, cli_only=False, codex=False, legacy=False) -> str:
     if os.name == "nt":
         python, folder = (v.replace("'", "''") for v in (sys.executable, str(home)))
         cli = f"& '{python}' -m cloudmem --home '{folder}'"
@@ -316,7 +316,7 @@ def _skill_markdown(home: Path, *, writable: bool, artifact_directory: Path | No
         f"- Attachments are confined to `{artifact_directory.resolve()}` (`download_attachment` and `files`).\n"
         if writable and artifact_directory is not None else ""
     )
-    if writable and cli_only:
+    if writable and cli_only and not legacy:
         write_section += f'   - On explicit request use `{cli} remember "<text>" --topic "<project>" --title "<title>"`.\n'
     return (
         "---\n"

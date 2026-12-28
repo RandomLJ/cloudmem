@@ -135,17 +135,16 @@ mark_write = record_write
 
 
 def _configured(root, home, name):
-    from .agent_plugin import (CLIENT_CONFIGS, _skill_markdown, configure_claude_hooks,
+    from .agent_plugin import (CLIENT_CONFIGS, configure_claude_hooks,
                                hook_status, inspect_agent_config)
-    from .onboarding import _dsh_profiles, _resolve_dsh_home, _dsh_patch
+    from .onboarding import _codex_skill, _matches_file, _dsh_profiles, _resolve_dsh_home, _dsh_patch
     from .dsh_install import patch_status
 
     if name == "codex":
         path = root / ".codex/skills/cloudmem/SKILL.md"
         if not path.exists():
             return False
-        expected = _skill_markdown(home, writable=True, artifact_directory=None, cli_only=True, codex=True)
-        return True if not path.is_symlink() and path.read_bytes() == expected.encode() else None
+        return True if _matches_file(path, _codex_skill(home)) else None
     if name == "dsh":
         base = _resolve_dsh_home(root, None)
         results = [patch_status(base, p, _dsh_patch(home, None))["status"] for p in _dsh_profiles(base)]
