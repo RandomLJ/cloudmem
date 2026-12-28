@@ -12,7 +12,7 @@ Connect Codex, Claude Code, Cursor, Gemini CLI, Antigravity or DeepSeek Harness.
 
 ## Install CloudMem 1.0
 
-Download [install.py](https://github.com/RandomLJ/cloudmem/releases/download/v1.0.0/install.py) and run it with Python 3.10 or later.
+Download [install.py](https://github.com/RandomLJ/cloudmem/releases/download/v1.0.1/install.py) and run it with Python 3.10 or later.
 
 ```sh
 python install.py --dashboard

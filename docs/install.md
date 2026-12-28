@@ -1,4 +1,4 @@
-# Install CloudMem 1.0.0
+# Install CloudMem 1.0.1
 
 English · [简体中文](#简体中文)
 
@@ -8,7 +8,7 @@ English · [简体中文](#简体中文)
 
 `install.py` is a self-contained Python 3.10+ standard-library installer. It does not need Git, a clone of this repository, or an activated environment.
 
-- Downloads the exact `cloudmem-1.0.0-py3-none-any.whl` asset from the GitHub release `v1.0.0` (`RandomLJ/cloudmem`).
+- Downloads the exact `cloudmem-1.0.1-py3-none-any.whl` asset from the GitHub release `v1.0.1` (`RandomLJ/cloudmem`).
 - Reads the expected SHA-256 digest from the GitHub release API and refuses to install if the downloaded wheel does not match it.
 - Installs `[mcp,dsh]` by default into a dedicated, user-owned virtual environment. Use `--core` for the core package only.
 - Makes no global changes: no system-wide Python packages, no PATH edits, no registry edits, and no changes to other environments.
@@ -23,14 +23,14 @@ Download `install.py` to a local file and run that file. Do not pipe downloads i
 macOS or Linux:
 
 ```sh
-curl -fsSL -o install.py https://raw.githubusercontent.com/RandomLJ/cloudmem/v1.0.0/install.py
+curl -fsSL -o install.py https://raw.githubusercontent.com/RandomLJ/cloudmem/v1.0.1/install.py
 python3 install.py
 ```
 
 Windows PowerShell:
 
 ```powershell
-Invoke-WebRequest -Uri https://raw.githubusercontent.com/RandomLJ/cloudmem/v1.0.0/install.py -OutFile install.py
+Invoke-WebRequest -Uri https://raw.githubusercontent.com/RandomLJ/cloudmem/v1.0.1/install.py -OutFile install.py
 py -3 install.py
 ```
 
@@ -43,7 +43,7 @@ You can read `install.py` before running it. If you already have the file from a
 ```sh
 python3 install.py --dry-run
 python3 install.py --dry-run --core
-python3 install.py --dry-run --wheel "./downloads/cloudmem-1.0.0-py3-none-any.whl"
+python3 install.py --dry-run --wheel "./downloads/cloudmem-1.0.1-py3-none-any.whl"
 ```
 
 To preview a custom environment path with spaces:
@@ -56,7 +56,7 @@ python3 install.py --dry-run --venv "./My CloudMem Env"
 
 | Option | Purpose |
 | --- | --- |
-| `--wheel PATH` | Install a reviewed local CloudMem 1.0.0 wheel instead of downloading from GitHub. The wheel must be a valid zip with CloudMem 1.0.0 metadata; its SHA-256 is computed and shown. |
+| `--wheel PATH` | Install a reviewed local CloudMem 1.0.1 wheel instead of downloading from GitHub. The wheel must be a valid zip with CloudMem 1.0.1 metadata; its SHA-256 is computed and shown. |
 | `--venv DIR` | Choose the dedicated virtual environment directory. Paths with spaces are supported. |
 | `--core` | Install only the core package, without the default `[mcp,dsh]` extras. |
 | `--dry-run` | Show the plan without downloading, creating, or changing anything. |
@@ -81,7 +81,7 @@ Use `--venv` to put it somewhere else. The target must be absent, empty, or an e
 python3 install.py
 python3 install.py --core
 python3 install.py --venv "/path with spaces/CloudMem Env"
-python3 install.py --wheel "./downloads/cloudmem-1.0.0-py3-none-any.whl"
+python3 install.py --wheel "./downloads/cloudmem-1.0.1-py3-none-any.whl"
 ```
 
 Windows PowerShell:
@@ -90,7 +90,7 @@ Windows PowerShell:
 py -3 install.py
 py -3 install.py --core
 py -3 install.py --venv "$env:LOCALAPPDATA\CloudMem Test\venv"
-py -3 install.py --wheel ".\downloads\cloudmem-1.0.0-py3-none-any.whl"
+py -3 install.py --wheel ".\downloads\cloudmem-1.0.1-py3-none-any.whl"
 ```
 
 With `--core`, the installer runs pip with only the core requirement. Without it, pip installs the wheel with the `mcp` and `dsh` extras and their dependencies inside the dedicated environment. Dependencies are fetched by pip from the package index configured for that environment.
@@ -100,10 +100,10 @@ With `--core`, the installer runs pip with only the core requirement. Without it
 For an offline or mirrored install, download the wheel file yourself, review it, and pass it with `--wheel`:
 
 ```text
-https://github.com/RandomLJ/cloudmem/releases/download/v1.0.0/cloudmem-1.0.0-py3-none-any.whl
+https://github.com/RandomLJ/cloudmem/releases/download/v1.0.1/cloudmem-1.0.1-py3-none-any.whl
 ```
 
-For a local wheel, the installer does not contact GitHub. It verifies that the file is a wheel containing CloudMem 1.0.0 metadata, prints its SHA-256, and installs only that file. Only use a wheel you trust or obtained from the official release.
+For a local wheel, the installer does not contact GitHub. It verifies that the file is a wheel containing CloudMem 1.0.1 metadata, prints its SHA-256, and installs only that file. Only use a wheel you trust or obtained from the official release.
 
 ### Connect clients and open the dashboard (optional)
 
@@ -180,13 +180,13 @@ cloudmem --version
 
 ### Rerunning and removal
 
-Rerunning the same command is safe. If the environment is complete and already has CloudMem 1.0.0 plus the requested extras, the installer verifies it and skips downloading and reinstalling. If the environment is missing there, it resumes in place. Changing from `--core` to the default extras adds the extras without removing existing packages; using `--core` later keeps already-installed extras.
+Rerunning the same command is safe. If the environment is complete and already has CloudMem 1.0.1 plus the requested extras, the installer verifies it and skips downloading and reinstalling. If the environment is missing there, it resumes in place. Changing from `--core` to the default extras adds the extras without removing existing packages; using `--core` later keeps already-installed extras.
 
 No PATH entry or global package was created. To remove the installation, stop any CloudMem dashboard service you started, then remove only the dedicated environment directory printed by the installer. Client configuration written by an approved `cloudmem connect` run is separate and can be reviewed or removed with CloudMem's client configuration commands.
 
 ### Troubleshooting
 
-- **GitHub API fails or is rate-limited:** download `cloudmem-1.0.0-py3-none-any.whl` from the official release and rerun with `--wheel PATH`.
+- **GitHub API fails or is rate-limited:** download `cloudmem-1.0.1-py3-none-any.whl` from the official release and rerun with `--wheel PATH`.
 - **Digest mismatch:** installation stops and nothing is installed. Do not bypass the check; retry the download or use a verified local wheel.
 - **Target already exists:** choose a new `--venv` path. The installer refuses to modify environments it did not create.
 - **Virtual environment creation fails:** make sure Python 3.10+ includes `venv` and `ensurepip` (on some Linux distributions this is a separate `python3-venv` package), then rerun the same command.
@@ -197,9 +197,9 @@ No PATH entry or global package was created. To remove the installation, stop an
 Copy the text below when asking an AI assistant with terminal access to install CloudMem for you:
 
 ```text
-Please install CloudMem 1.0.0 on this machine from the official repository RandomLJ/cloudmem, following these rules:
+Please install CloudMem 1.0.1 on this machine from the official repository RandomLJ/cloudmem, following these rules:
 
-1. Obtain the official installer install.py by downloading it to a local file (release tag v1.0.0) or using the local copy I provide. Review it if needed. Never pipe remote code into a shell or Python interpreter.
+1. Obtain the official installer install.py by downloading it to a local file (release tag v1.0.1) or using the local copy I provide. Review it if needed. Never pipe remote code into a shell or Python interpreter.
 2. Run `python install.py --dry-run` first and show me the plan. Wait for my go-ahead before changing anything.
 3. Do not clone the repository. Do not use or modify system/global Python, PATH, or other virtual environments. Install into the installer's dedicated per-user virtual environment, or into a new --venv path if I specify one.
 4. Install the default [mcp,dsh] extras unless I ask for --core. Paths with spaces must remain correctly quoted.
@@ -215,7 +215,7 @@ Please install CloudMem 1.0.0 on this machine from the official repository Rando
 
 `install.py` 是一个仅依赖 Python 3.10+ 标准库的独立安装脚本，不需要 Git、克隆仓库或预先激活虚拟环境。
 
-- 从 GitHub 正式版 `v1.0.0`（仓库 `RandomLJ/cloudmem`）下载精确的 `cloudmem-1.0.0-py3-none-any.whl`。
+- 从 GitHub 正式版 `v1.0.1`（仓库 `RandomLJ/cloudmem`）下载精确的 `cloudmem-1.0.1-py3-none-any.whl`。
 - 通过 GitHub Release API 读取该文件的 SHA-256 摘要，下载文件不匹配时拒绝安装。
 - 默认把 `[mcp,dsh]` 安装到独立的用户级虚拟环境；加 `--core` 只安装核心包。
 - 不做全局改动：不修改系统 Python、PATH 或注册表，也不覆盖其他环境。
@@ -230,14 +230,14 @@ Please install CloudMem 1.0.0 on this machine from the official repository Rando
 macOS 或 Linux：
 
 ```sh
-curl -fsSL -o install.py https://raw.githubusercontent.com/RandomLJ/cloudmem/v1.0.0/install.py
+curl -fsSL -o install.py https://raw.githubusercontent.com/RandomLJ/cloudmem/v1.0.1/install.py
 python3 install.py
 ```
 
 Windows PowerShell：
 
 ```powershell
-Invoke-WebRequest -Uri https://raw.githubusercontent.com/RandomLJ/cloudmem/v1.0.0/install.py -OutFile install.py
+Invoke-WebRequest -Uri https://raw.githubusercontent.com/RandomLJ/cloudmem/v1.0.1/install.py -OutFile install.py
 py -3 install.py
 ```
 
@@ -250,7 +250,7 @@ py -3 install.py
 ```sh
 python3 install.py --dry-run
 python3 install.py --dry-run --core
-python3 install.py --dry-run --wheel "./downloads/cloudmem-1.0.0-py3-none-any.whl"
+python3 install.py --dry-run --wheel "./downloads/cloudmem-1.0.1-py3-none-any.whl"
 ```
 
 预览带空格的自定义环境路径：
@@ -263,7 +263,7 @@ python3 install.py --dry-run --venv "./My CloudMem Env"
 
 | 选项 | 用途 |
 | --- | --- |
-| `--wheel PATH` | 使用已审阅的本地 CloudMem 1.0.0 wheel，不访问 GitHub 下载。脚本会检查 wheel 元数据是否为 CloudMem 1.0.0，并计算、显示 SHA-256。 |
+| `--wheel PATH` | 使用已审阅的本地 CloudMem 1.0.1 wheel，不访问 GitHub 下载。脚本会检查 wheel 元数据是否为 CloudMem 1.0.1，并计算、显示 SHA-256。 |
 | `--venv DIR` | 指定独立虚拟环境目录，支持带空格的路径。 |
 | `--core` | 只安装核心包，不安装默认的 `[mcp,dsh]`。 |
 | `--dry-run` | 只显示计划，不下载、不创建、不修改。 |
@@ -288,7 +288,7 @@ python3 install.py --dry-run --venv "./My CloudMem Env"
 python3 install.py
 python3 install.py --core
 python3 install.py --venv "/path with spaces/CloudMem Env"
-python3 install.py --wheel "./downloads/cloudmem-1.0.0-py3-none-any.whl"
+python3 install.py --wheel "./downloads/cloudmem-1.0.1-py3-none-any.whl"
 ```
 
 Windows PowerShell：
@@ -297,7 +297,7 @@ Windows PowerShell：
 py -3 install.py
 py -3 install.py --core
 py -3 install.py --venv "$env:LOCALAPPDATA\CloudMem Test\venv"
-py -3 install.py --wheel ".\downloads\cloudmem-1.0.0-py3-none-any.whl"
+py -3 install.py --wheel ".\downloads\cloudmem-1.0.1-py3-none-any.whl"
 ```
 
 使用 `--core` 时只安装核心包；默认情况下 pip 会把 wheel 连同 `mcp`、`dsh` 额外依赖一起安装到这个独立环境。依赖由 pip 从该环境配置的软件包索引获取。
@@ -307,10 +307,10 @@ py -3 install.py --wheel ".\downloads\cloudmem-1.0.0-py3-none-any.whl"
 离线或使用镜像时，可以自行下载并审阅 wheel，再用 `--wheel` 指定：
 
 ```text
-https://github.com/RandomLJ/cloudmem/releases/download/v1.0.0/cloudmem-1.0.0-py3-none-any.whl
+https://github.com/RandomLJ/cloudmem/releases/download/v1.0.1/cloudmem-1.0.1-py3-none-any.whl
 ```
 
-指定本地 wheel 时安装器不会访问 GitHub；它会确认文件是包含 CloudMem 1.0.0 元数据的 wheel，显示 SHA-256，并只安装该文件。请只使用可信或来自官方发布页的文件。
+指定本地 wheel 时安装器不会访问 GitHub；它会确认文件是包含 CloudMem 1.0.1 元数据的 wheel，显示 SHA-256，并只安装该文件。请只使用可信或来自官方发布页的文件。
 
 ### 接入客户端与打开仪表板（可选）
 
@@ -387,13 +387,13 @@ cloudmem --version
 
 ### 重复运行与移除
 
-重复运行同一命令是安全的。如果环境中已经完整安装了 CloudMem 1.0.0 及所需额外依赖，安装器会校验后跳过下载和重装；如果环境由安装器创建但安装未完成，会原地继续。先装 `--core` 再运行默认安装会补装额外依赖且保留已有包；之后再使用 `--core` 不会卸载已安装的额外依赖。
+重复运行同一命令是安全的。如果环境中已经完整安装了 CloudMem 1.0.1 及所需额外依赖，安装器会校验后跳过下载和重装；如果环境由安装器创建但安装未完成，会原地继续。先装 `--core` 再运行默认安装会补装额外依赖且保留已有包；之后再使用 `--core` 不会卸载已安装的额外依赖。
 
 安装器没有添加 PATH 项或全局包。卸载时，先停止你启动过的 CloudMem 仪表板服务，再只删除安装器打印的独立环境目录。由你确认过的 `cloudmem connect` 写入的客户端配置是独立的，可以用 CloudMem 的客户端配置命令检查或移除。
 
 ### 常见问题
 
-- **GitHub API 无法访问或触发限流：** 从官方发布页手动下载 `cloudmem-1.0.0-py3-none-any.whl`，改用 `--wheel PATH`。
+- **GitHub API 无法访问或触发限流：** 从官方发布页手动下载 `cloudmem-1.0.1-py3-none-any.whl`，改用 `--wheel PATH`。
 - **摘要不匹配：** 安装会停止，不会安装任何内容。不要绕过校验；请重新下载，或改用已验证的本地 wheel。
 - **目标目录已存在：** 换一个新的 `--venv` 路径。安装器不会修改不是自己创建的环境。
 - **创建虚拟环境失败：** 确认 Python 3.10+ 带 `venv` 和 `ensurepip`（部分 Linux 发行版需另装 `python3-venv`），然后重新运行同一命令。
@@ -404,9 +404,9 @@ cloudmem --version
 需要让有终端权限的 AI 助手代为安装时，复制下面的内容：
 
 ```text
-请从官方仓库 RandomLJ/cloudmem 为我安装 CloudMem 1.0.0，并遵守以下规则：
+请从官方仓库 RandomLJ/cloudmem 为我安装 CloudMem 1.0.1，并遵守以下规则：
 
-1. 先把官方安装脚本 install.py（正式版标签 v1.0.0）下载到本地文件，或使用我提供的本地副本；如有需要先审阅。绝不把远程代码通过管道交给 Shell 或 Python 解释器执行。
+1. 先把官方安装脚本 install.py（正式版标签 v1.0.1）下载到本地文件，或使用我提供的本地副本；如有需要先审阅。绝不把远程代码通过管道交给 Shell 或 Python 解释器执行。
 2. 先运行 `python install.py --dry-run` 并把计划给我看；在我明确同意前不要做任何改动。
 3. 不要克隆仓库，不要使用或修改系统/全局 Python、PATH 或其他虚拟环境。请安装到安装器默认的独立用户虚拟环境；如果我指定路径，则使用新的 --venv 路径。
 4. 除非我要求 --core，否则安装默认的 [mcp,dsh] 额外依赖。所有带空格的路径必须正确加引号。

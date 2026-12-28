@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.1 - 2026-12-28
+
+- Restart an outdated dashboard worker when reopening CloudMem after an upgrade or switching installations. This keeps the page and its assets on the same version.
+- Refresh the dashboard example and make the onboarding test read CLI errors consistently on Windows.
+
 ## 1.0.0 - 2026-12-24
 
 ### First session

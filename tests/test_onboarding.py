@@ -98,6 +98,7 @@ class ConnectOnboarding(unittest.TestCase):
         self.bin.mkdir()
         self.env = {
             **os.environ,
+            "PYTHONIOENCODING": "utf-8",
             "HOME": str(self.root),
             "USERPROFILE": str(self.root),
             "LOCALAPPDATA": str(self.root / "AppData" / "Local"),

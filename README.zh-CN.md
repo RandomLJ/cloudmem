@@ -12,7 +12,7 @@
 
 ## 安装 CloudMem 1.0
 
-下载 [install.py](https://github.com/RandomLJ/cloudmem/releases/download/v1.0.0/install.py)，使用 Python 3.10 或更高版本运行。
+下载 [install.py](https://github.com/RandomLJ/cloudmem/releases/download/v1.0.1/install.py)，使用 Python 3.10 或更高版本运行。
 
 ```sh
 python install.py --dashboard
