@@ -1,12 +1,16 @@
 # CloudMem
 
+[![Tests](https://github.com/RandomLJ/cloudmem/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/RandomLJ/cloudmem/actions/workflows/tests.yml) · [v1.0.1](https://github.com/RandomLJ/cloudmem/releases/latest) · Python 3.10+
+
 **AI 可以换，记忆跟你走。** 在一个 AI 里记下项目决定，换个助手就能查到当时的约定。原文、版本和文件保存在本机，你可以随时检查、修改和删除。
 
 [免安装交互演示](https://randomlj.github.io/cloudmem/?zh) · [立即安装](#安装-cloudmem-10) · [接入指南](docs/agents.md) · [English](README.md) · [MIT](LICENSE)
 
+[观看 60 秒实测](https://randomlj.github.io/cloudmem/?zh#video) · [动手补一个测试](examples/agent-handoff/README.md#中文练习) · [反馈试用体验](https://github.com/RandomLJ/cloudmem/issues/new?template=first-handoff.md)
+
 [![交互模拟：在 DeepSeek Harness 里记下重试时间，在 Antigravity 新对话里找回](docs/handoff-zh.gif)](https://randomlj.github.io/cloudmem/?zh)
 
-**实测交接**　我们让 DeepSeek Harness 保存一份虚构的现场安排，再请 Antigravity 在新会话里查 CloudMem。提问里没给答案，它找到了周六、09:40 和门禁编号 JF-3821。[同一台电脑上显式调用工具的测试记录](docs/validation.md)
+**1.0.1 实测**　DeepSeek Harness 记下「等 17 秒再重试，避免重复计费」。Antigravity 在新会话里找回了间隔、原因和未完成的超时测试。两个助手都在同一台电脑上，均明确要求调用 CloudMem。[查看测试记录](docs/validation.md)
 
 支持接入 Codex、Claude Code、Cursor、Gemini CLI、Antigravity 和 DeepSeek Harness。首次试用只需一台电脑，无需配置云盘。本地 SQLite 明文存储，主动调取的内容可能发给当前模型。请先用虚构数据体验。
 

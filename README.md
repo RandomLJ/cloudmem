@@ -1,12 +1,16 @@
 # CloudMem
 
+[![Tests](https://github.com/RandomLJ/cloudmem/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/RandomLJ/cloudmem/actions/workflows/tests.yml) · [v1.0.1](https://github.com/RandomLJ/cloudmem/releases/latest) · Python 3.10+
+
 **Switch AI agents. Keep your work.** Save a project decision in one assistant and recall it in another. Review earlier versions and manage notes and files on your computer.
 
 [Try the interactive demo](https://randomlj.github.io/cloudmem/) · [Install](#install-cloudmem-10) · [Agent setup](docs/agents.md) · [简体中文](README.zh-CN.md) · [MIT](LICENSE)
 
+[Watch the one-minute handoff (Chinese)](https://randomlj.github.io/cloudmem/#video) · [Try a coding exercise](examples/agent-handoff/) · [Share your result](https://github.com/RandomLJ/cloudmem/issues/new?template=first-handoff.md)
+
 [![Simulated handoff of a retry delay from DeepSeek Harness to a fresh Antigravity chat](docs/handoff.gif)](https://randomlj.github.io/cloudmem/)
 
-**Tested with real clients.** DeepSeek Harness saved a fictional site visit. In a fresh chat, Antigravity retrieved Saturday, 09:40 and gate JF-3821 without those answers in the question. [See the single-PC test with explicit tool requests](docs/validation.md).
+**Tested on 1.0.1.** DeepSeek Harness saved a 17-second retry delay to avoid duplicate billing. A fresh Antigravity chat retrieved the delay, the reason and the pending timeout tests. Both assistants were explicitly asked to use CloudMem on one PC. [Test notes](docs/validation.md)
 
 Connect Codex, Claude Code, Cursor, Gemini CLI, Antigravity or DeepSeek Harness. Start on one computer without cloud storage. Local SQLite data is plaintext and recalled content may reach your model. Try fictional data first.
 

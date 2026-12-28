@@ -1,3 +1,9 @@
+# CloudMem 1.0.1
+
+On 2026-12-28 the installer loaded the 1.0.1 wheel with MCP and DSH dependencies in a dedicated Windows environment. DeepSeek Harness saved one fictional AtlasSeven decision. A new Antigravity CLI session received only the project name and requested fields, with read-only access to the same test library. It returned 17 seconds, avoiding duplicate billing, and the outstanding timeout tests. The library recorded a DSH write at 09:11:56 and an Antigravity read at 09:12:29 local time.
+
+[One-minute replay](https://randomlj.github.io/cloudmem/#video) combines test logs and dashboard capture. Both prompts explicitly requested CloudMem on one PC. Automatic recall, other clients and cross-device delivery were outside this test. The [coding exercise](../examples/agent-handoff/) is a separate task you can try with your own values.
+
 # CloudMem 1.0.0
 
 On 2026-12-24 a Windows Python 3.10 run used the standalone installer with a local candidate wheel and the default MCP and DSH extras in a fresh, dedicated environment. In a disposable library, DeepSeek Harness headless saved a fictional JuniperOne field visit through its native tool. A new Antigravity CLI 1.6.3 session used a separate read-only workspace MCP registration for the same library. Its prompt included the project name and requested fields, without the answers. It returned Saturday, 09:40 and gate JF-3821. Local activity timestamps showed a DSH write and an Antigravity read.
