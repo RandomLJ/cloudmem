@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+## 1.2.0 - 2026-12-29
+
+- Name the task when resuming work. CloudMem looks for the task in current titles and notes in the selected project before spending the existing five-slot budget. Related conflicts stay visible.
 - Condense repeated progress updates locally and reserve room for decisions and open tasks on resume. Routine drafts older than 30 days fade from automatic recall. No records are deleted.
 - Skip automatic searches and refreshes for standalone greetings, acknowledgements and simple arithmetic. Keep project progress out of unrelated preference matches.
 

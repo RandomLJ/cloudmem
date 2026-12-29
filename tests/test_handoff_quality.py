@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 from cloudmem import memory
 from cloudmem.cli import setup_local
-from examples.measure_context import seed_handoff
+from examples.measure_context import FOCUS, seed_handoff, seed_tasks
 
 
 class HandoffQualityTests(unittest.TestCase):
@@ -19,6 +19,28 @@ class HandoffQualityTests(unittest.TestCase):
     def current(self, **filters):
         return [n for n in self.client.indexed_notes().values()
                 if n["current"] and all(n.get(k) == v for k, v in filters.items())]
+
+    def test_named_task_beats_more_recent_work_within_the_same_budget(self):
+        seed_tasks(self.client)
+        self.client.queue(dict(topic="Other", title="计费", summary="跨项目干扰", state="confirmed"))
+        for prompt, name in ((FOCUS, "计费"), ("继续处理计费问题", "计费"),
+                             ("Resume Delta export. Reply in English.", "Export"), ("继续工作，处理通知问题", "通知")):
+            with self.subTest(prompt=prompt):
+                ctx = memory.turn(self.client, prompt, "DSH", "Delta")["context"]
+                payload = ctx[ctx.index("[{"):]
+                self.assertLessEqual(len(payload), memory.AUTO_RECORD_CHARS)
+                rows = json.loads(payload)
+                self.assertCountEqual([n["title"] for n in rows], [f"{name} {i}" for i in range(4)])
+                self.assertEqual(sum(n["state"] == "draft" for n in rows), 2)
+
+    def test_task_in_body_keeps_conflicting_sibling_but_not_substring_matches(self):
+        for title, text in (("Retry", "CASE17: 20s"), ("Retry", "alternate: 30s"), ("Other", "CASE170")):
+            self.client.queue(dict(topic="Delta", title=title, summary=text, state="confirmed"))
+        ctx = memory.turn(self.client, "Resume CASE17", "Codex", "Delta")["context"]
+        self.assertIn("20s", ctx)
+        self.assertIn("30s", ctx)
+        self.assertIn("Unresolved conflict", ctx)
+        self.assertNotIn("CASE170", ctx)
 
     def test_brief_keeps_old_decisions_and_open_work_across_clients(self):
         seed_handoff(self.client)

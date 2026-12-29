@@ -1,3 +1,20 @@
+# CloudMem 1.2.0 · Resuming a named task
+
+On 2026-12-29 we replayed three task prompts against the **same 12 records** in one fictional Delta project on Windows. Each task had two confirmed decisions and two draft checks. Billing was oldest, followed by export and notifications. Titles explicitly named each task. Each row measures the number of the four expected facts present in the hook output, then the token count of the full CloudMem hook string.
+
+| Prompt | 1.1.0 | Before task selection ([c6c33bb](https://github.com/RandomLJ/cloudmem/commit/c6c33bb)) | 1.2.0 |
+| --- | ---: | ---: | ---: |
+| Billing (FOCUS in the script) | 0/4 · 468 | 0/4 · 471 | 4/4 · 419 |
+| Resume export | 2/4 · 468 | 1/4 · 471 | 4/4 · 406 |
+| 继续工作，处理通知问题 | 3/4 · 468 | 4/4 · 471 | 4/4 · 400 |
+| Three separate prompts | 5/12 · 1,404 | 5/12 · 1,413 | 12/12 · 1,225 |
+
+Across these prompts, 1.2.0 used 12.7% fewer tokens than 1.1.0 and 13.3% fewer than the preceding checkout. Both the five-group limit and the 1,600-character JSON budget stayed fixed. A generic “继续工作” returned five records at 471 tokens before and after task selection. The shorter “继续处理计费问题” went from 79 to 419 tokens because the previous code supplied instructions alone and missed all four facts. **Individual turns can cost more.**
+
+We also ran DeepSeek Harness headless with the smart plugin in fresh workspaces and asked for billing decisions and draft tasks without tool calls. The preceding checkout supplied unrelated notes and the assistant correctly declined to guess. Both 1.2.0 candidate sessions listed the order lock, seven-day refund retention, duplicate charge review and reversal reconciliation. Both marked the checks as drafts. Matching hook replays used 487 tokens before and 419 and 420 after. These live sessions used separate libraries, so generated IDs differ from the shared-library comparison above.
+
+Run [the measurement script](../examples/measure_context.py) using the commands below. The named-task results appear at the end. The script contains the exact prompt and data. This small, explicitly labelled fixture tests keyword matching. It does not establish recall on paraphrases, long-running real projects or overall model billing.
+
 # What survives a shorter handoff?
 
 On 2026-12-29 we compared 1.1.0 with the development checkout on one Windows PC. The fictional Aurora library included eight repetitive reports, a 100-day-old retry decision, an 80-day-old open task, two tasks at the end of a long update and a conflicting-looking value in another project.

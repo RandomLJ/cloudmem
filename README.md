@@ -8,7 +8,7 @@
 
 [![Simulated handoff of a retry delay from DeepSeek Harness to a fresh Antigravity chat](docs/handoff.gif)](https://randomlj.github.io/cloudmem/)
 
-**Two decisions and three open tasks in about half the context.** In a project with repetitive daily reports, DeepSeek Harness listed all five items in both tests of the development build. Version 1.1.0 listed two. The CloudMem context dropped from 1,002 to 493–496 tokens. With 12 distinct items, both builds surfaced only five. [Results and reproducible examples](docs/validation.md)
+**Try “Resume billing” instead of “Resume work.”** In a 12-note project, CloudMem 1.2.0 surfaced both billing decisions and both pending checks, even though export and notification work was newer. Across three named tasks, recall rose from 5/12 to 12/12 with 13% fewer injected tokens than 1.1.0. A generic resume still returned five notes. [Live assistant test, replay and limits](docs/validation.md)
 
 **What if two assistants change the same plan?** One moves a podcast release to Saturday, the other to Sunday. After sync, CloudMem shows both answers. Once you confirm Sunday at 9 pm and the other copy syncs, an older form can no longer overwrite your decision. [Listed in Awesome Agent Memory](https://github.com/tfatykhov/awesome-agent-memory/pull/79).
 
@@ -61,7 +61,7 @@ Run `python -m cloudmem ui --demo` from the checkout with no extra dependencies 
 
 ## Everyday use
 
-Automatic hooks share a 1,600-character budget for records and preferences. On the development branch, repeated updates are condensed locally and older routine drafts fade from automatic recall. Ask for a specific decision or check the dashboard for the full record. [How recall works](docs/agents.md#automatic-recall)
+Automatic hooks share a 1,600-character budget for records and preferences. Repeated updates are condensed locally and older routine drafts fade from automatic recall. Ask for a specific decision or check the dashboard for the full record. [How recall works](docs/agents.md#automatic-recall)
 
 New libraries save automatic suggestions locally as drafts. Agents can miss things. To capture a specific decision yourself, run the following commands.
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Single-command installer for CloudMem 1.1.0.
+"""Single-command installer for CloudMem 1.2.0.
 
 The script is self-contained and uses only the Python 3.10+ standard library.
 It installs into a dedicated user-owned virtual environment and never edits
@@ -28,7 +28,7 @@ import venv
 import zipfile
 
 
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 REPO = "RandomLJ/cloudmem"
 TAG = f"v{VERSION}"
 WHEEL_NAME = f"cloudmem-{VERSION}-py3-none-any.whl"
@@ -340,7 +340,7 @@ def sha256_file(path):
 
 
 def validate_wheel(path):
-    """Require a valid wheel whose metadata says CloudMem 1.1.0."""
+    """Require a valid wheel whose metadata says CloudMem 1.2.0."""
     path = Path(path)
     try:
         with zipfile.ZipFile(path) as archive:
@@ -714,7 +714,7 @@ def _print_dry_run(wheel_path, venv_path, extras, ownership_state, marker):
     else:
         print("Wheel source: reviewed local file")
         print(f"  Path:          {wheel_path}")
-        print("  Verification:  wheel metadata must be CloudMem 1.1.0; SHA-256 will be computed and shown")
+        print("  Verification:  wheel metadata must be CloudMem 1.2.0; SHA-256 will be computed and shown")
     print(f"Target environment: {venv_path}")
     if ownership_state == "absent":
         print("  Action: create a new dedicated user virtual environment")
@@ -822,7 +822,7 @@ def build_parser():
     parser = argparse.ArgumentParser(
         prog="install.py",
         description=(
-            "Install CloudMem 1.1.0 into a dedicated user virtual environment. "
+            "Install CloudMem 1.2.0 into a dedicated user virtual environment. "
             "No clone, no global changes, and no piped remote code."
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
@@ -832,7 +832,7 @@ def build_parser():
             "  python install.py\n"
             "  python install.py --core\n"
             "  python install.py --venv \"./My CloudMem Env\"\n"
-            "  python install.py --wheel \"./cloudmem-1.1.0-py3-none-any.whl\"\n"
+            "  python install.py --wheel \"./cloudmem-1.2.0-py3-none-any.whl\"\n"
             "  python install.py --connect --dashboard\n"
         ),
     )
@@ -846,7 +846,7 @@ def build_parser():
         type=Path,
         metavar="PATH",
         help=(
-            "Install a reviewed local CloudMem 1.1.0 wheel instead of downloading "
+            "Install a reviewed local CloudMem 1.2.0 wheel instead of downloading "
             "the exact asset from the GitHub release."
         ),
     )

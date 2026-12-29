@@ -60,6 +60,26 @@ def handoff(encoder):
                   "wrong project" if "99 秒" in ctx else "", "preference" if "使用中文" in ctx else "")
 
 
+FOCUS = "继续工作，处理计费问题。仅根据已注入的记忆列出这个任务的决定和待办，标明草稿。不要使用工具或补猜。"
+
+
+def seed_tasks(client):
+    """Three unrelated work streams in one library, with the oldest work first."""
+    now = datetime.now(timezone.utc)
+    for age, (name, facts) in enumerate((
+        ("计费", ("扣款前锁定订单", "退款保留七天", "复查重复扣款", "核对冲正流水")),
+        ("Export", ("Use UTF-16", "Split at 800 rows", "check headers", "test empty sheets")),
+        ("通知", ("静默到八点", "邮件优先", "验证退订", "补短信回执")),
+    )):
+        for i, fact in enumerate(facts):
+            task = i >= 2
+            with patch("cloudmem.core.datetime") as clock:
+                clock.now.return_value = now - timedelta(days=(3-age)*5-i)
+                client.queue(dict(topic="Delta", title=f"{name} {i}", source="DSH",
+                                  kind="progress" if task else "decision", state="draft" if task else "confirmed",
+                                  summary=("TODO: " if task else "") + fact))
+
+
 def pressure(encoder):
     """Twelve distinct current items cannot all fit in a five-slot resume."""
     with TemporaryDirectory() as folder:
@@ -75,6 +95,13 @@ def pressure(encoder):
               sum(f"CASE{i:02}" in ctx for i in range(6, 12)), "of 6 decisions",
               sum(f"CASE{i:02}" in client.recall(f"CASE{i:02}")[0]["summary"] for i in range(12)),
               "of 12 direct lookups")
+    with TemporaryDirectory() as folder:
+        client = setup_local(Path(folder))
+        seed_tasks(client)
+        for prompt in ("继续工作", FOCUS, "Resume export", "继续工作，处理通知问题", "继续处理计费问题"):
+            ctx = memory.turn(client, prompt, "DSH", "Delta")["context"]
+            print(prompt[:16], len(encoder.encode_ordinary(ctx)), "tokens",
+                  [n["title"] for n, _ in client.rows() if n["summary"] in ctx])
 
 
 if __name__ == "__main__":

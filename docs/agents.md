@@ -149,8 +149,9 @@ Inspect **当前记忆** in the UI. **刷新** reloads the local index; **同步
 
 Records and preferences share a 1,600-character JSON budget per automatic hook. Instructions and status messages are additional. A project resume selects up to five groups of records. Conflicting versions can take extra space. Check the dashboard before resolving a disagreement.
 
-The development branch applies these rules locally, without a summarization service or extra settings.
+CloudMem 1.2.0 applies these rules locally, without a summarization service or extra settings.
 
+- Name the task in the opening sentence, using the words or ticket ID in the notes. “Resume export” selects matching current titles and summaries in the project. “Resume work” falls back to a project overview. Synonyms, missing labels or overly broad words can miss relevant notes. Use an explicit lookup to verify details.
 - Standalone greetings, acknowledgements and simple arithmetic skip automatic search and sync. A request following a greeting still goes through normal processing.
 - A project resume reserves space for progress, decisions and open tasks. Repeated status sentences from the same project, source and review state appear once. Long reports favor explicit markers such as “待办”, “下一步”, “TODO” and “Decision”. Unmarked work can be missed.
 - Routine progress, summary and lesson drafts older than 30 days by record date drop out of ordinary automatic recall. Attachments and recognized task or decision markers protect a draft from this age filter. Confirmed and verified records never age out, though selection limits still apply.

@@ -145,6 +145,26 @@ def _matches_filename(note, query):
     return False
 
 
+def _task_matches(scoped, query, project):
+    """Look for the named task, without scoring the project or response instructions."""
+    subject = re.split(r"[。！？!?;；\n]|\.\s", query, 1)[0].casefold()
+    subject = IGNORE.sub(" ", subject)
+    subject = re.sub(r"处理|推进|修复|优化|完成|任务|问题|工作|项目|进展|决定|待办|下一步|今天|昨天|"
+                     r"\b(?:continue|resume|pick up|the|on|with|for|and|project|work|tasks?|todo|decisions?)\b",
+                     " ", subject)
+    words = set(re.findall(r"[a-z0-9_-]{2,}|[\u3400-\u9fff]{2,}", subject))
+    terms = [_word_matcher(w) for w in words - {project.casefold()}]
+    if not terms:
+        return []
+    scored = []
+    for note in scoped:
+        text = (note["title"] + " " + note["summary"]).casefold()
+        score = sum(test(text) for test in terms)
+        if score:
+            scored.append((score, note))
+    return [n for _, n in sorted(scored, key=lambda pair: -pair[0])]
+
+
 def _rank_matches(notes, query, automatic, need_attachment, *, contextual=False, project=""):
     text = IGNORE.sub(" ", VERSION_HISTORY.sub(" ", query.casefold()))
     words = re.findall(r"[a-z0-9_-]{2,}|[\u3400-\u9fff]{2,}", text)
@@ -656,6 +676,10 @@ class CloudMem:
         if project_only:
             # Reserve slots before applying the limit so a burst of reports cannot bury a decision.
             scoped.sort(key=recent, reverse=True)
+            hits = _task_matches(scoped, query, project)
+            # A lone draft is too weak to displace the project's current decisions.
+            if len(hits) > 1 or (hits and hits[0]["state"] in CONFIRMED):
+                scoped = hits
             progress = [n for n in scoped if n.get("kind") in {"progress", "summary"}]
             decisions = [n for n in scoped if n["state"] in CONFIRMED]
             decisions.sort(key=lambda n: n.get("kind") != "decision")
@@ -663,7 +687,7 @@ class CloudMem:
             conflicts = [n for n in decisions if n["conflicts"]]
             files = [n for n in scoped if n["files"] or n["state"] == "artifact"]
             file_hits = {n["id"] for n in files}
-            ranked = (progress[:1] + decisions[:1] + tasks[:2] + conflicts[:1] + files[:1]
+            ranked = (hits[:1] + progress[:1] + decisions[:1] + tasks[:2] + conflicts[:1] + files[:1]
                       + decisions + tasks + scoped)
         else:
             ranked, file_hits = _rank_matches(notes.values(), query, automatic, need_attachment,
