@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Condense repeated progress updates locally and reserve room for decisions and open tasks on resume. Routine drafts older than 30 days fade from automatic recall. No records are deleted.
+- Skip automatic searches and refreshes for standalone greetings, acknowledgements and simple arithmetic. Keep project progress out of unrelated preference matches.
+
 ## 1.1.0 - 2026-12-29
 
 - Limit automatic hook records and preferences together to 1,600 serialized characters. Shorten long progress notes while retaining a marked next step when possible. Full records remain available on demand.

@@ -4,8 +4,6 @@
 
 Use [the installer](install.md) or a checkout. The dashboard's **AI assistants** dialog supports user-level connections. It previews the target files and requests confirmation before applying changes. The CLI also supports workspace and profile selection.
 
-Automatic prompt hooks share a 1,600-character JSON budget across recalled records and preferences. Instructions and status messages are additional. Excerpts can omit details and alternatives. Check conflicts in the dashboard before acting. Ask for a specific record or history when needed. Manual lookups have separate limits. This filtering runs locally without a model call and never deletes stored versions.
-
 - `cloudmem activity` shows user-level configuration and the latest observed read and write per client. Activity stays in the local home. Timestamps are operational hints, not authenticated identities. Unlabelled MCP calls appear under Shared MCP.
 - `cloudmem disconnect codex --dry-run` previews removal. Drop `--dry-run` to remove a matching user-level setup. Restart the client. Custom files, other installations and workspace settings may need manual changes. For DSH, specify `--profile NAME` to limit removal to one matching profile.
 - Open a project to copy a handoff. Drafts are flagged and unresolved alternatives are omitted. Check the clipboard content before sharing. **Keep local only** applies to matching topics, including future records and pending changes. Existing shared copies persist.
@@ -146,3 +144,15 @@ cloudmem --home ./a ui
 ```
 
 Inspect **当前记忆** in the UI. **刷新** reloads the local index; **同步资料库** publishes pending items and pulls remote changes. If either agent cannot run tools, diagnose with `cloudmem --home ./b doctor --check-sync`. A direct CLI call alone does not verify a host integration.
+
+## Automatic recall
+
+Records and preferences share a 1,600-character JSON budget per automatic hook. Instructions and status messages are additional. A project resume selects up to five groups of records. Conflicting versions can take extra space. Check the dashboard before resolving a disagreement.
+
+The development branch applies these rules locally, without a summarization service or extra settings.
+
+- Standalone greetings, acknowledgements and simple arithmetic skip automatic search and sync. A request following a greeting still goes through normal processing.
+- A project resume reserves space for progress, decisions and open tasks. Repeated status sentences from the same project, source and review state appear once. Long reports favor explicit markers such as “待办”, “下一步”, “TODO” and “Decision”. Unmarked work can be missed.
+- Routine progress, summary and lesson drafts older than 30 days by record date drop out of ordinary automatic recall. Attachments and recognized task or decision markers protect a draft from this age filter. Confirmed and verified records never age out, though selection limits still apply.
+
+No summary is written back and no history is deleted. For a particular task, ask for its original wording or run `cloudmem recall "specific term" --local`. Use the dashboard to review all current items and earlier versions. [Measurements and limits](validation.md)

@@ -59,6 +59,8 @@ GENERIC_PROJECT_TOKENS = {
 SUMMARY_MAX = 1000
 MAX_ATTACHMENT = 100 * 1024 * 1024
 CONFIRMED = {"confirmed", "verified"}
+NEXT = re.compile(r"下一步|下一轮|接下来|待办|待验证|尚需|还需|尚未完成|未完成|后续计划|阻塞项|剩余工作|待处理|\b(?:next steps?|todo|remaining)\b", re.I)
+CHOICE = re.compile(r"最终决定|已决定|决定采用|已确定|确定采用|决策[：:]|decision:|we decided\b", re.I)
 
 
 def wants_refresh(query):
@@ -651,15 +653,18 @@ class CloudMem:
         def recent(n):
             return n["date"], n["id"]
 
-        if project_only and scoped:
-            # Reserve a place for each of progress, decision and deliverable before filling gaps.
+        if project_only:
+            # Reserve slots before applying the limit so a burst of reports cannot bury a decision.
             scoped.sort(key=recent, reverse=True)
             progress = [n for n in scoped if n.get("kind") in {"progress", "summary"}]
-            decisions = [n for n in scoped if n["state"] in CONFIRMED or n.get("kind") == "decision"]
-            decisions.sort(key=lambda n: n["state"] in CONFIRMED, reverse=True)
+            decisions = [n for n in scoped if n["state"] in CONFIRMED]
+            decisions.sort(key=lambda n: n.get("kind") != "decision")
+            tasks = [n for n in scoped if NEXT.search(n["title"] + " " + n["summary"])]
+            conflicts = [n for n in decisions if n["conflicts"]]
             files = [n for n in scoped if n["files"] or n["state"] == "artifact"]
             file_hits = {n["id"] for n in files}
-            ranked = progress[:1] + decisions[:1] + files[:1] + progress + decisions + files + scoped
+            ranked = (progress[:1] + decisions[:1] + tasks[:2] + conflicts[:1] + files[:1]
+                      + decisions + tasks + scoped)
         else:
             ranked, file_hits = _rank_matches(notes.values(), query, automatic, need_attachment,
                                               contextual=contextual, project=project)
@@ -673,8 +678,8 @@ class CloudMem:
                     preferred = [n for n in scoped if n.get("kind") == "lesson"]
                     preferred.sort(key=recent, reverse=True)
                 ranked = preferred + ranked
-            elif contextual and ranked:
-                if not scoped and ranked[0]["topic"] not in {"个人偏好", "随记"}:
+            elif contextual and ranked and ranked[0]["topic"] not in {"个人偏好", "随记"}:
+                if not scoped:
                     scoped = [n for n in notes.values() if n["current"] and n["topic"] == ranked[0]["topic"]]
                 progress = max((n for n in scoped if n.get("kind") in {"progress", "summary"}),
                                key=recent, default=None)

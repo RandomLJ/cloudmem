@@ -2,9 +2,11 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 from cloudmem import memory
 from cloudmem.cli import setup_local
+from examples.measure_context import seed_handoff
 
 
 class HandoffQualityTests(unittest.TestCase):
@@ -17,6 +19,52 @@ class HandoffQualityTests(unittest.TestCase):
     def current(self, **filters):
         return [n for n in self.client.indexed_notes().values()
                 if n["current"] and all(n.get(k) == v for k, v in filters.items())]
+
+    def test_brief_keeps_old_decisions_and_open_work_across_clients(self):
+        seed_handoff(self.client)
+        before = self.client.rows()
+        for source in ("Codex", "Claude Code", "Antigravity", "DSH"):
+            ctx = memory.turn(self.client, "继续工作", source, "Aurora")["context"]
+            for phrase in ("17 秒", "重复计费", "本地队列", "核对账单", "补超时测试", "检查断网恢复"):
+                self.assertIn(phrase, ctx)
+            self.assertEqual(ctx.count("本地回归已完成"), 1)
+            self.assertNotIn("99 秒", ctx)
+            self.assertIn('"state": "draft"', ctx)
+        self.assertEqual(self.client.rows(), before)
+
+    def test_age_only_fades_ordinary_drafts_and_explicit_recall_still_works(self):
+        for title, text in (("临时", "旧沙箱已关闭。"), ("计划", "TODO: check billing.")):
+            self.client.queue(dict(topic="Aurora", title=title, kind="progress", summary=text))
+        def resume(days):
+            with patch("cloudmem.memory.time.time", return_value=now + days * 86400):
+                return memory.turn(self.client, "继续工作", "Codex", "Aurora")["context"]
+        now = memory.time.time()
+        self.assertIn("旧沙箱", resume(29))
+        self.assertNotIn("旧沙箱", resume(31))
+        self.assertIn("check billing", resume(90))
+        with patch("cloudmem.memory.time.time", return_value=now + 90 * 86400):
+            ctx = memory.turn(self.client, "之前旧沙箱怎么处理的？", "Codex", "Aurora")["context"]
+            self.assertIn("旧沙箱", ctx)
+        self.assertIn("旧沙箱", self.client.recall("旧沙箱")[0]["summary"])
+
+    def test_trivial_turns_skip_sync_and_index_but_not_real_requests(self):
+        seed_handoff(self.client)
+        with patch.object(memory, "_autosync_pull") as pull, patch.object(self.client, "indexed_notes") as index:
+            for prompt in ("谢谢！", "好的", "Hi", "2 + 3 = ?", "OK."):
+                self.assertEqual(memory.turn(self.client, prompt, "DSH", "Aurora")["context"], "")
+            pull.assert_not_called()
+            index.assert_not_called()
+        ctx = memory.turn(self.client, "好的，帮我写一份技术文档", "Codex", "Aurora")["context"]
+        self.assertIn("使用中文", ctx)
+        self.assertNotIn("补超时测试", ctx)
+
+    def test_long_progress_keeps_late_decision_and_task_list(self):
+        text = ("Checked " + "integration " * 36 +
+                ". Decision: keep offline mode. TODO:\n- verify retries\n- check invoices")
+        self.client.queue(dict(topic="Aurora", title="Status", kind="progress", summary=text))
+        ctx = memory.turn(self.client, "Resume work", "Codex", "Aurora")["context"]
+        for term in ("keep offline mode", "verify retries", "check invoices"):
+            self.assertIn(term, ctx)
 
     def test_hook_budget_includes_preferences_and_preserves_late_todo(self):
         for i in range(3):

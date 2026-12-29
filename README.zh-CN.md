@@ -8,7 +8,7 @@
 
 [![交互模拟：在 DeepSeek Harness 里记下重试时间，在 Antigravity 新对话里找回](docs/handoff-zh.gif)](https://randomlj.github.io/cloudmem/?zh)
 
-**1.0.1 实测**　DeepSeek Harness 记下「等 17 秒再重试，避免重复计费」。Antigravity 在新会话里找回了间隔、原因和未完成的超时测试。两个助手都在同一台电脑上，均明确要求调用 CloudMem。[查看测试记录](docs/validation.md)
+**一半左右的上下文，找回两项决定和三项待办。** 在重复日报较多的测试项目里，DeepSeek Harness 使用开发版两次都列全了 5 项，1.1.0 列出 2 项。CloudMem 带入的上下文从 1,002 降至 493–496 tokens。换成 12 条互不重复的记录，两版都只带入 5 条。[查看实测与复现方法](docs/validation.md)
 
 **两个助手把同一份排期改成了不同日期，听谁的？** 一个改到周六，一个改到周日。同步后，CloudMem 把两个答案都列出来。你确认周日晚九点上线后，另一端一旦同步了这个决定，旧表单就无法覆盖它。[已收录于 Awesome Agent Memory](https://github.com/tfatykhov/awesome-agent-memory/pull/79)。
 
@@ -61,7 +61,7 @@ python install.py --dashboard
 
 ## 日常使用
 
-自动钩子每次带入的记忆和偏好合计最多 1,600 个 JSON 字符。原文按需查看，历史版本保留。[查看 token 实测](docs/validation.md)。
+自动钩子每次带入的记忆和偏好合计最多 1,600 个 JSON 字符。开发版会在本地归纳重复进展，让较早的普通草稿逐渐退出自动召回。要核对细节，可以点名查询或打开管理页查看原文。[召回规则](docs/agents.md#automatic-recall)
 
 - 运行 `cloudmem ui` 查看或修订记忆、搜索文件、处理冲突。链接仅供本机使用，运行 `cloudmem ui --stop` 停止后台服务。
 - 新库默认在本机保存自动提炼的草稿。模型可能漏记，重要内容也可以直接记录。正文最多 1000 字，可重复使用 `--attach` 添加最多五个文件。

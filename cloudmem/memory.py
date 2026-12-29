@@ -9,8 +9,8 @@ import re
 import sqlite3
 import time
 
-from .core import (CONFIRMED, PUBLIC_RELEASE, SECRET, SUMMARY_MAX, CloudMem, _in_project,
-                   _rank_matches, _word_matcher, clean, project_in_list, read_privacy)
+from .core import (CHOICE, NEXT, CONFIRMED, PUBLIC_RELEASE, SECRET, SUMMARY_MAX, CloudMem, _in_project,
+                   _rank_matches, _word_matcher, clean, project_in_list, read_privacy, wants_recall)
 from .files import atomic_write, component, file_hash, json_bytes, read_json
 from .storage import normalize_config
 from . import projects
@@ -569,17 +569,53 @@ def _resolve_target_project(notes, text, cwd_project):
 
 
 AUTO_RECORD_CHARS = 1600
+QUIET = re.compile(r"(?:你好啊?|您好|谢谢你?|多谢|好的?|收到|明白了?|辛苦了|再见|hi|hello|thanks|thank you|ok(?:ay)?|got it|bye)[！!。.，, ]*"
+                   r"|\d+(?:\.\d+)?(?:\s*[+*/×÷\-]\s*\d+(?:\.\d+)?)+[=？? ]*", re.I)
+
+
+def _faded(note, cutoff):
+    return (note["state"] == "draft" and note.get("kind") in {"progress", "summary", "lesson"}
+            and note["date"] < cutoff and not note["files"]
+            and not NEXT.search(note["title"] + " " + note["summary"])
+            and not CHOICE.search(note["summary"]))
+
+
+def _digest(text, reported):
+    """Extract one status and distinct decisions/tasks without rewriting facts."""
+    # Keep a heading with its bullets, including tasks at the end of a long report.
+    lines = re.split(r"(?<=[。；])|\n(?![ \t]*[-*])|(?<=\.)\s+|(?<=，)(?=下一步|待办|待验证)", text)
+    lines = list(dict.fromkeys(s.strip() for s in lines if s.strip()))
+    lines = [s for s in lines if s not in reported or NEXT.search(s) or CHOICE.search(s)]
+    brief = "\n".join(lines)
+    if len(brief) <= 180:
+        return brief
+    marked = [s for s in lines if NEXT.search(s) or CHOICE.search(s)]
+    if not marked:
+        return brief
+    if lines[0] not in marked:
+        marked.insert(0, lines[0])
+    size = max(12, 180 // len(marked) - 1)
+    return "\n".join(s if len(s) <= size else s[:size-1] + "…" for s in marked)
 
 
 def _brief_records(records, index):
     """Bound the serialized hook payload, including preferences and escaping."""
     packed = []
     seen = set()
+    reports = {}
     used = 2  # JSON brackets
     for record in records:
         original = index[record["id"]]
-        key = (record["topic"], record["title"], record["state"], original["summary"])
-        if not record.get("conflict") and not original["files"] and original["current"]:
+        text = original["summary"]
+        reported = None
+        if original["current"] and not record.get("conflict") and not original["files"]:
+            if original.get("kind") in {"progress", "summary"}:
+                group = (record["topic"], record["state"], original["source"])
+                reported = reports.setdefault(group, set())
+                text = _digest(text, reported)
+                if not text:
+                    continue
+            key = (record["topic"], record["title"], record["state"], text)
             if key in seen:
                 continue
             seen.add(key)
@@ -588,23 +624,15 @@ def _brief_records(records, index):
                 and not (k in {"files", "source"} and not v)}
         if "date" in item:
             item["date"] = item["date"][:10]
-        text = original["summary"]
         cap = 100 if item.get("kind") == "preference" else 180
-        if len(text) > cap:
-            todo = None
-            if item.get("kind") in {"progress", "summary"}:
-                todo = re.search(r"(?:^|[。；\n])\s*((?:待办|下一步|待验证|TODO\b|Next step\b)[^。；\n]*)",
-                                 text, re.I)
-            tail = todo[1] if todo and todo.end(1) >= cap else ""
-            if len(tail) > 80:
-                tail = tail[:79] + "…"
-            text = text[:cap - len(tail) - 1] + "…" + tail
-        item["summary"] = text
+        item["summary"] = text if len(text) <= cap else text[:cap-1] + "…"
         encoded = json.dumps(item, ensure_ascii=False)
         size = len(encoded) + int(bool(packed))
         if used + size > AUTO_RECORD_CHARS:
             continue
         packed.append(encoded)
+        if reported is not None:
+            reported.update(item["summary"].splitlines())
         used += size
     return "[" + ",".join(packed) + "]"
 
@@ -615,7 +643,7 @@ def _active_preferences(index, exclude_ids):
         if n["current"] and not n["conflicts"] and n["id"] not in exclude_ids
         and (n.get("kind") == "preference" or n["topic"] == "个人偏好")
     ]
-    notes.sort(key=lambda n: (n["state"] in {"confirmed", "verified"}, n["date"], n["id"]), reverse=True)
+    notes.sort(key=lambda n: (n["state"] in CONFIRMED, n["date"], n["id"]), reverse=True)
     items = []
     seen = set()
     for note in notes:
@@ -623,14 +651,7 @@ def _active_preferences(index, exclude_ids):
         if key in seen:
             continue
         seen.add(key)
-        items.append({
-            "id": note["id"],
-            "topic": note["topic"],
-            "title": note["title"],
-            "kind": "preference",
-            "state": note["state"],
-            "summary": note["summary"][:200],
-        })
+        items.append({k: note[k] for k in ("id", "topic", "title", "state")} | {"kind": "preference"})
         if len(items) == 3:
             break
     return items
@@ -655,7 +676,7 @@ def turn(client, prompt, source, cwd=""):
     if not isinstance(prompt, str) or settings["mode"] == "manual":
         return {"context": ""}
     text = prompt.strip()
-    if not text or len(text) > 8000:
+    if not text or len(text) > 8000 or (len(text) <= 80 and QUIET.fullmatch(text)):
         return {"context": ""}
     project = ""
     if cwd and not isinstance(cwd, str):
@@ -716,6 +737,10 @@ def turn(client, prompt, source, cwd=""):
     if recall:
         _autosync_pull(client)
     index = client.indexed_notes() if recall else {}
+    continue_intent = bool(CONTINUE.search(text))
+    if recall and (continue_intent or not wants_recall(text)):
+        cutoff = datetime.fromtimestamp(now - 30 * 86400, timezone.utc).isoformat(timespec="seconds")
+        index = {key: n for key, n in index.items() if not _faded(n, cutoff)}
     target_project = _resolve_target_project(index, text, project)
     if project_in_list(target_project, rules["excluded_projects"]):
         return {"context": ""}
@@ -761,7 +786,6 @@ def turn(client, prompt, source, cwd=""):
     if actor and result and result.get("status") in ("queued", "suggested"):
         activity.record_write(client.home, actor)
     if recall:
-        continue_intent = bool(CONTINUE.search(text))
         records = client.recall(
             text, notes=index,
             automatic=True,
@@ -773,25 +797,16 @@ def turn(client, prompt, source, cwd=""):
         )
         if actor:
             activity.record_read(client.home, actor)
-        if continue_intent:
-            if target_project:
-                records = [item for item in records
-                           if item.get("id") in index
-                           and _in_project(index[item["id"]], target_project)]
-                records.sort(key=lambda item: (
-                    0 if index[item["id"]].get("kind") in {"progress", "summary"} else
-                    1 if index[item["id"]].get("kind") == "decision"
-                    and index[item["id"]]["state"] in CONFIRMED else
-                    2 if index[item["id"]]["state"] in CONFIRMED else 3
-                ))
-            else:
-                records = [item for item in records
-                           if item.get("id") in index
-                           and index[item["id"]].get("topic") in {"个人偏好", "随记"}]
+        if continue_intent and not target_project:
+            records = [item for item in records if item["topic"] in {"个人偏好", "随记"}]
         prefs = _active_preferences(index, {item["id"] for item in records})
         combined = [*records, *prefs]
         if continue_intent and target_project and records:
-            parts.append("Stay within this project. If these records suffice, skip further memory searches.")
+            next_steps = "Include next steps as pending tasks. " if any(
+                NEXT.search(index[r["id"]]["summary"]) for r in records
+            ) else ""
+            parts.append("Stay within this project. " + next_steps +
+                         "If these records suffice, skip further memory searches.")
         if combined:
             if any(r.get("conflict") for r in records):
                 parts.append("Unresolved conflict. Some versions may be omitted. Check all before deciding.")

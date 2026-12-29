@@ -8,7 +8,7 @@ import sqlite3
 import time
 
 from . import activity, memory, projects
-from .core import CloudMem, project_in_list, read_privacy
+from .core import CHOICE, NEXT, CloudMem, project_in_list, read_privacy
 from .files import atomic_write, component
 
 
@@ -18,10 +18,8 @@ DONE = re.compile(
     r"(?:测试|回归测试|验收|构建)(?:全部)?(?:已)?通过)"
     r"|^[\w .-]{2,32}(?:已完成|已修复|已通过|已上线|已发布|已接入|测试通过)"
     r"|^(?:I(?:'ve)? |We(?:'ve)? )?(?:implemented|fixed|completed|deployed|verified|shipped|added|updated)\b", re.I)
-NEXT = re.compile(r"^(?:下一步|下一轮|接下来|待办|待验证|尚需|还需|尚未完成|未完成|后续计划|阻塞项|剩余工作|待处理|next steps?\b|todo\b|remaining\b)", re.I)
 TODO = re.compile(r"^(?:下一步|下一轮|待办[：:]|后续需要|接下来(?:要|再|需要)|next steps?:|todo:)", re.I)
 REVIEW = re.compile(r"复核|核算|校验|对账|验证|验算|核对|检查|review|verify", re.I)
-CHOICE = re.compile(r"^(?:最终决定|已决定|决定采用|已确定|确定采用|决策[：:]|decision:|we decided\b)", re.I)
 SKIP = re.compile(r"示例|举例|假设|仅供参考|样例|模拟对话|虚构|翻译|改写|example|hypothetical|role.play", re.I)
 SENSITIVE = re.compile(r"密码|密钥|验证码|口令|令牌|私钥|password|secret|bearer\s|api[ _-]?key|access[ _-]?token", re.I)
 
@@ -55,7 +53,7 @@ def begin(home, event, prompt):
     if not ticket:
         return
     ticket.unlink(missing_ok=True)
-    if (not _eligible(home, event) or len(prompt) > 8000 or memory.private(prompt)
+    if (len(prompt) > 8000 or memory.QUIET.fullmatch(prompt.strip()) or not _eligible(home, event) or memory.private(prompt)
             or memory.RAW_TRANSCRIPT.search(prompt) or SKIP.search(prompt) or SENSITIVE.search(prompt)
             or memory.TENTATIVE.search(prompt) or memory.CHAT_RESUME_CMD.search(prompt)
             or memory.PROJECT_LOCAL_ONLY_CMD.search(prompt) or memory.PROJECT_EXCLUDE_CMD.search(prompt)
@@ -102,12 +100,12 @@ def extract(text, *, todo="", review=False):
             part = sentence.strip()
             if not _safe_part(part):
                 continue
-            group = next((i for i, pattern in enumerate((DONE, CHOICE, NEXT)) if pattern.search(part)), section)
+            group = next((i for i, pattern in enumerate((DONE, CHOICE, NEXT)) if pattern.match(part)), section)
             if group is None and review and re.match(r"^(?:复核|验算|核对|验证|计算|检查)(?:结果)?[：:]", part):
                 group = 0
             if group is None or part in buckets[group]:
                 continue
-            if section == group and not (DONE.search(part) or CHOICE.search(part) or NEXT.search(part)):
+            if section == group and not (DONE.search(part) or CHOICE.match(part) or NEXT.match(part)):
                 part = ("已完成：", "已确定：", "待办：")[group] + part
             if len(buckets[group]) < 2:
                 buckets[group].append(part)

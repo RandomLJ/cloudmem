@@ -1,3 +1,36 @@
+# What survives a shorter handoff?
+
+On 2026-12-29 we compared 1.1.0 with the development checkout on one Windows PC. The fictional Aurora library included eight repetitive reports, a 100-day-old retry decision, an 80-day-old open task, two tasks at the end of a long update and a conflicting-looking value in another project.
+
+| DeepSeek Harness session | CloudMem context tokens | Decisions listed | Tasks listed |
+| --- | ---: | ---: | ---: |
+| 1.1.0 | 1,002 | 1/2 | 1/3 |
+| Development, run 1 | 493 | 2/2 | 3/3 |
+| Development, run 2 | 496 | 2/2 | 3/3 |
+
+We used a separate temporary library and a fresh headless session per run with the smart plugin. The same prompt specified the number of decisions and tasks, asked for unknowns and draft status, and prohibited tools or file reads. We checked the answers against the local queue, the 17-second retry, billing review, timeout tests and offline recovery. Both final answers identified all tasks as drafts. During development one answer mentioned offline recovery outside the task list. We then clarified how to report next steps and repeated the test twice.
+
+Tokens count the matching local hook output replayed for each library with `o200k_base`. They exclude the rest of the conversation, model reasoning, tools and replies. These few sessions measure one deliberately repetitive case. They cannot establish general recall accuracy or billing savings.
+
+## When less context misses things
+
+With six distinct decisions and six open tasks, the five-slot resume returned one decision and four tasks in 1.1.0 and three decisions and two tasks in the development checkout. Neither saved meaningful context in this case (about 400 tokens each). All 12 direct lookups succeeded on both. Ask about a specific item when completeness matters. A separate run with 100 long decisions stayed near 920 tokens on both builds.
+
+In the Codex hook replay, “谢谢！” and “2 + 3 = ?” each fell from 73 tokens to zero. A document request still received the Chinese-language preference and no unrelated project progress.
+
+## Reproduce the local measurements
+
+Use Python 3.10+ in a fresh virtual environment at the repository root. Run the same [measurement script](../examples/measure_context.py) with each build. The first tokenizer run may download vocabulary data.
+
+```sh
+python -m pip install tiktoken==0.13.0 https://github.com/RandomLJ/cloudmem/releases/download/v1.1.0/cloudmem-1.1.0-py3-none-any.whl
+python examples/measure_context.py
+python -m pip install --no-deps --force-reinstall .
+python examples/measure_context.py
+```
+
+The script creates disposable stores and reports token counts and matching phrases. It does not invoke a model. Random record IDs and tied timestamps can vary the counts. For a live check, use `seed_handoff` with a disposable library, point a smart DeepSeek Harness plugin at it and send the script's `RESUME` prompt in a fresh Aurora workspace.
+
 # CloudMem 1.1.0
 
 On 2026-12-29, a Windows Python 3.10 synthetic replay compared the released 1.0.1 wheel with the 1.1.0 candidate. [Run the fixture](../examples/measure_context.py) with each version installed separately and tiktoken 0.13.0. The first run may download tokenizer data. Three long Chinese preferences accompany a growing set of long, similarly worded decisions. The prompt resumes the same project through the Codex hook path.

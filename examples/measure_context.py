@@ -1,15 +1,17 @@
 """Run against an installed wheel. Optional measurement dependency: tiktoken."""
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from tempfile import TemporaryDirectory
-
-import tiktoken
+from unittest.mock import patch
 
 from cloudmem import __version__, memory
 from cloudmem.cli import setup_local
 
+RESUME = ("继续工作。仅根据本轮已注入的 Aurora 记忆列出两项已确定的技术决定和三项待办。"
+          "缺失的写未知，区分草稿。禁止调用工具、读取文件或保存记录。")
 
-def measure():
-    encoder = tiktoken.get_encoding("o200k_base")
+
+def measure(encoder):
     print(__version__, "decisions / context characters / tokens")
     with TemporaryDirectory() as folder:
         client = setup_local(Path(folder))
@@ -25,5 +27,60 @@ def measure():
                 print(i + 1, len(text), len(encoder.encode_ordinary(text)))
 
 
+def seed_handoff(client):
+    now = datetime.now(timezone.utc)
+
+    def add(days, kind, title, text, state="draft", topic="Aurora"):
+        with patch("cloudmem.core.datetime") as clock:
+            clock.now.return_value = now - timedelta(days=days)
+            client.queue(dict(topic=topic, title=title, kind=kind, summary=text,
+                              state=state, source="DSH"))
+
+    add(100, "decision", "重试", "重试间隔为 17 秒，避免重复计费。", "confirmed")
+    add(80, "progress", "上线", "待办：核对账单。")
+    add(70, "lesson", "临时", "旧沙箱地址已失效。")
+    add(30, "decision", "队列", "请求先进入本地队列。", "verified")
+    add(10, "preference", "文档", "技术文档使用中文。", "confirmed", "个人偏好")
+    add(1, "decision", "另一项目", "改为 99 秒。", "confirmed", "Birch")
+    for day in range(2, 10):
+        add(day, "summary", f"日报 {day}", "本地回归已完成。" * 25)
+    add(1, "progress", "进度", "本地回归已完成。" * 25 + "待办：补超时测试。下一步：检查断网恢复。")
+
+
+def handoff(encoder):
+    """Compare the same dated library across versions, including irrelevant turns."""
+    with TemporaryDirectory() as folder:
+        client = setup_local(Path(folder))
+        seed_handoff(client)
+        checks = ("17 秒", "本地队列", "核对账单", "补超时测试", "检查断网恢复")
+        for prompt in (RESUME, "谢谢！", "2 + 3 = ?", "帮我写一份技术文档"):
+            actor = "DSH" if prompt == RESUME else "Codex"
+            ctx = memory.turn(client, prompt, actor, "Aurora")["context"]
+            print(actor, prompt[:8], len(encoder.encode_ordinary(ctx)), [s for s in checks if s in ctx],
+                  "wrong project" if "99 秒" in ctx else "", "preference" if "使用中文" in ctx else "")
+
+
+def pressure(encoder):
+    """Twelve distinct current items cannot all fit in a five-slot resume."""
+    with TemporaryDirectory() as folder:
+        client = setup_local(Path(folder))
+        for i in range(12):
+            task = i < 6
+            client.queue(dict(topic="Delta", title=f"Batch {i}", source="Claude Code",
+                              state="draft" if task else "confirmed", kind="progress" if task else "decision",
+                              summary=f"TODO: verify CASE{i:02}." if task else f"Route CASE{i:02} to queue {i}."))
+        ctx = memory.turn(client, "Resume work", "Codex", "Delta")["context"]
+        print("pressure", len(encoder.encode_ordinary(ctx)), "tokens",
+              sum(f"CASE{i:02}" in ctx for i in range(6)), "of 6 tasks",
+              sum(f"CASE{i:02}" in ctx for i in range(6, 12)), "of 6 decisions",
+              sum(f"CASE{i:02}" in client.recall(f"CASE{i:02}")[0]["summary"] for i in range(12)),
+              "of 12 direct lookups")
+
+
 if __name__ == "__main__":
-    measure()
+    import tiktoken
+
+    tokenizer = tiktoken.get_encoding("o200k_base")
+    measure(tokenizer)
+    handoff(tokenizer)
+    pressure(tokenizer)
