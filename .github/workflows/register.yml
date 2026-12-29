@@ -1,0 +1,25 @@
+name: Register CloudMem 1.2.0
+on:
+  push:
+    branches: [registry/cloudmem-120]
+permissions:
+  id-token: write
+jobs:
+  register:
+    if: github.repository == 'RandomLJ/cloudmem' && github.actor == 'RandomLJ'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify publisher and submit public metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 https://github.com/modelcontextprotocol/registry/releases/download/v1.8.45/mcp-publisher_linux_amd64.tar.gz -o publisher.tar.gz
+          echo "bc5788bfe84a5766eaed844a17116c12dc4ea1e90d840fa2fa723f7561d05a83  publisher.tar.gz" | sha256sum -c -
+          tar xzf publisher.tar.gz mcp-publisher
+          cat >server.json <<'JSON'
+          {"$schema":"https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json","name":"io.github.RandomLJ/cloudmem","title":"CloudMem","description":"Share local project notes and revision history across AI coding assistants over stdio.","repository":{"url":"https://github.com/RandomLJ/cloudmem","source":"github"},"websiteUrl":"https://github.com/RandomLJ/cloudmem/blob/main/docs/agents.md","version":"1.2.0"}
+          JSON
+          ./mcp-publisher validate
+          ./mcp-publisher login github-oidc
+          ./mcp-publisher publish --skip-existing
