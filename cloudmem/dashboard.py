@@ -14,9 +14,9 @@ from urllib.parse import quote, urlsplit, urlunsplit
 import webbrowser
 
 from . import __version__
-from . import memory
+from . import memory, projects
 from .cli import setup_local
-from .core import ID
+from .core import ID, StaleRevision
 from .files import atomic_write, json_bytes, read_json
 from .onboarding import PAUSE_FILE as PAUSE_STATE, pause, resume
 from .storage import normalize_config
@@ -144,7 +144,7 @@ def snapshot(client, demo=False):
     return {"version": __version__, "items": sorted(records, key=lambda n: n["date"], reverse=True),
             "status": client.status(), "provider": config["provider"],
             "library": client.home.name, "demo": demo, "candidates": memory.candidates(client),
-            "paused": _memory_paused(client.home), "privacy": privacy,
+            "paused": _memory_paused(client.home), "privacy": privacy, "aliases": projects.aliases(client.home),
             "storage": _storage_status(client.home, demo, config)}
 
 
@@ -183,28 +183,63 @@ def settings(server, data):
     if server.demo and action != "settings":
         raise ValueError("演示模式不能修改本机设置")
     if action == "assistants":
-        from .activity import report
-        return {"clients": report(home)}
+        from .activity import report, _load_activity
+        from .codex_setup import executable
+        from .onboarding import (_detect_antigravity, _detect_dsh, _detect_extra_clients,
+                                 _resolve_dsh_home, _dsh_profiles)
+        root = Path.home()
+        dsh = _resolve_dsh_home(root, None)
+        found = _detect_extra_clients(root)
+        found["antigravity"] = _detect_antigravity(root)
+        found["dsh"] = _detect_dsh(root, dsh, _dsh_profiles(dsh))
+        cli = executable()
+        if cli:
+            found["codex"] = [cli]
+        codex = _load_activity(home).get("codex", {})
+        latest = max((note["date"] for note, _ in server.client.rows()
+                      if note["source"] == "Codex" and note.get("kind")), default=None)
+        return {"clients": [dict(row, detected=bool(found.get(row["id"]))) for row in report(home)],
+                "codex_capture": latest, "codex_stop": codex.get("last_stop"),
+                "codex_available": bool(cli), "paused": memory.policy(home)["mode"] == "manual"}
+    if action == "codex-review":
+        from .codex_setup import review_state
+        return {"state": review_state(home)}
+    if action == "project-alias":
+        return {"aliases": projects.change(server.client, data["source"], data["target"])}
     if action == "client-plan" or action == "client-apply":
         from .onboarding import connect, disconnect, LABELS
+        from .agent_plugin import codex_hooks_path, configure_codex_hooks
+        from .codex_setup import executable, open_review
         name = data["client"]
         op = data["operation"]
-        if name not in LABELS or op not in ("connect", "disconnect"):
+        auto = name == "codex" and op in ("automatic", "authorize")
+        if name not in LABELS or (not auto and op not in ("connect", "disconnect")):
             raise ValueError("Invalid client or operation")
+        if auto:
+            path = codex_hooks_path(Path.home())
+            hooks = configure_codex_hooks(path, home, preview=True)
+            if not executable():
+                raise ValueError("未找到 Codex CLI，请先使用按需接入。Codex CLI unavailable.")
+            if op == "authorize" and hooks["status"] != "unchanged":
+                raise ValueError("请先完成 Codex 接入。Connect Codex first.")
         def change(preview):
+            if op == "authorize":
+                return {"paths": [str(path)]}
             if op == "disconnect":
                 return disconnect(home, name, dry_run=preview)
             return connect(home, clients=[name], dry_run=preview, yes=not preview)
         preview = change(True)
-        if op == "connect":
+        if op in ("connect", "automatic"):
             info = preview["clients"][name]
             if info.get("status") == "blocked" or preview.get("blockers"):
                 raise ValueError(" / ".join(preview.get("blockers", [])) or "请检查安装依赖")
             paths = [info[k] for k in ("config", "hooks_config", "rule", "patch")
                      if isinstance(info.get(k), str)]
+            if auto:
+                paths.append(str(path))
         else:
             paths = preview["paths"]
-        plan = (op, name, paths)
+        plan = (op, name, paths, hooks["status"] if auto else None)
         if action == "client-plan":
             token = secrets.token_urlsafe(20)
             server.client_plan = (token, plan)
@@ -214,6 +249,10 @@ def settings(server, data):
         if pending != (data.get("token"), plan):
             raise ValueError("配置已变化，请刷新并重试。Refresh and try again.")
         change(False)
+        if auto:
+            if op == "automatic":
+                configure_codex_hooks(path, home, preview=False)
+            return {"status": "ok", "opened": open_review()}
         return {"status": "ok"}
     if action == "project-privacy":
         topic = data["topic"]
@@ -287,8 +326,12 @@ class Handler(BaseHTTPRequestHandler):
                          "frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
         if filename:
             self.send_header("Content-Disposition", "attachment; filename*=UTF-8''" + quote(filename))
-        self.end_headers()
-        self.wfile.write(content)
+        try:
+            self.end_headers()
+            self.wfile.write(content)
+        except ConnectionError:
+            # A page reload may cancel an outstanding discovery request.
+            self.close_connection = True
 
     def do_GET(self):
         if self.headers.get("Host") != self.server.authority or self.path not in ASSETS:
@@ -321,8 +364,10 @@ class Handler(BaseHTTPRequestHandler):
                 from .updates import installation_id
                 result = {"status": "running", "port": self.server.server_port, "version": __version__,
                           "pid": os.getpid(), "installation_id": installation_id()}
+            elif action == "codex-review":
+                result = settings(self.server, data)
             elif action in ("settings", "preferences", "memory-settings", "memory-pause", "stop",
-                            "assistants", "client-plan", "client-apply", "project-privacy",
+                            "assistants", "client-plan", "client-apply", "project-privacy", "project-alias",
                             "check-update", "install-update"):
                 with self.server.management:
                     result = settings(self.server, data)
@@ -340,6 +385,8 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 result = update(client, data)
             self.send(json_bytes(result))
+        except StaleRevision as error:
+            self.send(json_bytes({"error": str(error)}), status=409)
         except (ValueError, KeyError, TypeError, RecursionError) as error:
             self.send(json_bytes({"error": str(error)}), status=400)
         except (OSError, sqlite3.Error, subprocess.SubprocessError):

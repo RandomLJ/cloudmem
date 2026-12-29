@@ -115,6 +115,11 @@ h3{font-size:14px;margin:26px 0 11px;color:var(--ink)}
 .panel h3{margin:0 0 14px;color:var(--warm-ink)}
 .panel p{margin:3px 0 12px;white-space:pre-wrap}
 .panel button{margin-top:4px}
+.history summary{cursor:pointer;color:var(--ink-soft);padding:14px 0;font-weight:600}
+#choices strong{display:block;color:var(--warm-ink);margin-bottom:12px}
+#choices p{white-space:pre-wrap;overflow-wrap:anywhere;margin:4px 0 12px}
+#choices .review-latest{display:flex;align-items:center;gap:8px}
+#choices input{width:auto;margin:0}
 .actions{padding:8px 0 22px;border-bottom:1px solid var(--line)}
 .actions button,.file{font-size:13px}
 .danger{color:var(--danger);margin-left:auto}
@@ -141,6 +146,8 @@ textarea{resize:vertical}
 dialog .row{margin-top:18px}
 pre{overflow-wrap:anywhere;white-space:pre-wrap}
 #choices{max-height:22vh;overflow:auto;overflow-wrap:anywhere}
+#choices:has(.review-latest){max-height:none}
+.latest-versions{max-height:22vh;overflow:auto}
 #choices .version:hover{background:var(--pale)}
 #error{color:var(--danger)}
 input:read-only{background:#f4f7f5}

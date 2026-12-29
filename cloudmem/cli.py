@@ -75,6 +75,24 @@ def _read_stdin_bytes(message, timeout=0.3):
     return sys.stdin.buffer.read()
 
 
+def _read_hook_event(stream):
+    """A hook receives one JSON object. Don't wait for a pipe owner to exit."""
+    raw = bytearray()
+    maximum = 1024 * 1024
+    while len(raw) <= maximum:
+        part = stream.read1(min(65536, maximum + 1 - len(raw)))
+        if not part:
+            break
+        raw.extend(part)
+        if raw.rstrip().endswith(b"}"):
+            try:
+                json.loads(raw)
+                break
+            except (ValueError, RecursionError):
+                continue
+    return bytes(raw)
+
+
 def _read_candidate(args):
     if args.text is not None:
         if args.replace_current and not args.title:
@@ -289,6 +307,11 @@ def main():
     mcp.add_argument("--artifact-directory", type=Path)
     sub.add_parser("antigravity-hook", description="处理 Antigravity 的 PreInvocation 事件")
     sub.add_parser("claude-hook", description="处理 Claude Code 的 UserPromptSubmit 事件")
+    sub.add_parser("codex-hook", description="处理 Codex 的 UserPromptSubmit 事件")
+    sub.add_parser("codex-stop", description="从 Codex 最终答复提取工作进展草稿")
+    codex_hooks = sub.add_parser("codex-hooks", description="预览 Codex 自动记忆接入，需在 Codex 中单独审核")
+    codex_hooks.add_argument("--yes", action="store_true", help="写入配置，默认只预览")
+    codex_hooks.add_argument("--remove", action="store_true", help="移除匹配的 CloudMem 钩子")
     sub.add_parser("memory-turn", description="处理智能体的一轮输入（标准输入 JSON）")
     sub.add_parser("memory-suggest", description="提出本机候选记忆（标准输入 JSON）")
     sub.add_parser("candidates", description="查看本机待审核的记忆")
@@ -465,9 +488,19 @@ def main():
         elif args.action == "antigravity-hook":
             from .memory import antigravity_hook
             value = antigravity_hook(args.home, sys.stdin.buffer.read(1024 * 1024 + 1))
-        elif args.action == "claude-hook":
-            from .memory import claude_hook
-            value = claude_hook(args.home, sys.stdin.buffer.read(1024 * 1024 + 1))
+        elif args.action == "codex-hooks":
+            from .agent_plugin import codex_hooks_path, configure_codex_hooks
+            value = configure_codex_hooks(codex_hooks_path(Path.home()), args.home,
+                                          remove=args.remove, preview=not args.yes)
+        elif args.action == "codex-stop":
+            from .codex_capture import stop
+            from .activity import record
+            value = stop(args.home, _read_hook_event(sys.stdin.buffer))
+            record(args.home, "codex", "stop")
+        elif args.action in ("claude-hook", "codex-hook"):
+            from .memory import prompt_hook
+            source = "Codex" if args.action == "codex-hook" else "Claude Code"
+            value = prompt_hook(args.home, _read_hook_event(sys.stdin.buffer), source)
         elif args.action in ("memory-turn", "memory-suggest", "memory-settings", "candidates", "approve", "discard"):
             from . import memory
             client = CloudMem(args.home)

@@ -4,17 +4,26 @@
 
 **AI 可以换，记忆跟你走。** 在一个 AI 里记下项目决定，换个助手就能查到当时的约定。原文、版本和文件保存在本机，你可以随时检查、修改和删除。
 
-[免安装交互演示](https://randomlj.github.io/cloudmem/?zh) · [立即安装](#安装-cloudmem-10) · [观看 60 秒实测](https://randomlj.github.io/cloudmem/?zh#video) · [English](README.md)
+[免安装交互演示](https://randomlj.github.io/cloudmem/?zh) · [立即安装](#安装-cloudmem) · [观看 60 秒实测](https://randomlj.github.io/cloudmem/?zh#video) · [English](README.md)
 
 [![交互模拟：在 DeepSeek Harness 里记下重试时间，在 Antigravity 新对话里找回](docs/handoff-zh.gif)](https://randomlj.github.io/cloudmem/?zh)
 
 **1.0.1 实测**　DeepSeek Harness 记下「等 17 秒再重试，避免重复计费」。Antigravity 在新会话里找回了间隔、原因和未完成的超时测试。两个助手都在同一台电脑上，均明确要求调用 CloudMem。[查看测试记录](docs/validation.md)
 
-支持接入 Codex、Claude Code、Cursor、Gemini CLI、Antigravity 和 DeepSeek Harness。首次试用只需一台电脑，无需配置云盘。本地 SQLite 明文存储，主动调取的内容可能发给当前模型。请先用虚构数据体验。
+**两个助手把同一份排期改成了不同日期，听谁的？** 一个改到周六，一个改到周日。同步后，CloudMem 把两个答案都列出来。你确认周日晚九点上线后，另一端一旦同步了这个决定，旧表单就无法覆盖它。[已收录于 Awesome Agent Memory](https://github.com/tfatykhov/awesome-agent-memory/pull/79)。
 
-## 安装 CloudMem 1.0
+<details>
+<summary>用 Python 3.10+ 离线复现冲突</summary>
 
-下载 [install.py](https://github.com/RandomLJ/cloudmem/releases/download/v1.0.1/install.py)，使用 Python 3.10 或更高版本运行。
+在源码根目录运行 `python examples/demo.py`。[示例](examples/demo.py)在同一台电脑上创建两个临时资料库和一个共享目录，无需模型、账号或额外依赖。想亲手确认排期，可以[打开演示库](#先试一下)。
+
+</details>
+
+## 安装 CloudMem
+
+支持 Codex、Claude Code、Cursor、Gemini CLI、Antigravity 和 DeepSeek Harness。首次试用只需一台电脑。本地 SQLite 明文存储，调取的内容可能发给当前模型。请先用虚构数据体验。
+
+下载 [install.py](https://github.com/RandomLJ/cloudmem/releases/latest/download/install.py)，使用 Python 3.10 或更高版本运行。
 
 ```sh
 python install.py --dashboard
@@ -28,7 +37,10 @@ python install.py --dashboard
 
 [动手补一个测试](examples/agent-handoff/README.md#中文练习) · [反馈试用体验](https://github.com/RandomLJ/cloudmem/issues/new?template=first-handoff.md)
 
-从源码安装时，在 Python 3.10+ 虚拟环境里执行 `python -m pip install ".[mcp,dsh]"`，然后运行 `cloudmem ui`。也可用 `cloudmem connect --dry-run` 预览接入计划。
+<details>
+<summary>从源码安装及各助手接入方式</summary>
+
+在 Python 3.10+ 虚拟环境里执行 `python -m pip install ".[mcp,dsh]"`，然后运行 `cloudmem ui`。也可用 `cloudmem connect --dry-run` 预览接入计划。
 
 | 使用方式 | 安装参数 | 能力 |
 | --- | --- | --- |
@@ -39,6 +51,8 @@ python install.py --dashboard
 
 就绪卡片检查本机配置、数据库读写和检索。客户端是否加载、模型是否调用工具仍取决于实际会话。其他接入方式见 [ChatGPT 桌面插件](docs/chatgpt-desktop.md) 和 [Agent 指南](docs/agents.md)。
 
+</details>
+
 ## 先试一下
 
 从源码目录执行 `python -m cloudmem ui --demo` 即可打开临时演示库，无需安装依赖或接入 AI。试着处理两个版本的排期冲突，再去「全部版本」查看历史。按 Ctrl+C 退出后清空演示数据。
@@ -46,6 +60,8 @@ python install.py --dashboard
 ![演示库中对照两个排期方案](docs/dashboard.png)
 
 ## 日常使用
+
+自动钩子每次带入的记忆和偏好合计最多 1,600 个 JSON 字符。原文按需查看，历史版本保留。[查看 token 实测](docs/validation.md)。
 
 - 运行 `cloudmem ui` 查看或修订记忆、搜索文件、处理冲突。链接仅供本机使用，运行 `cloudmem ui --stop` 停止后台服务。
 - 新库默认在本机保存自动提炼的草稿。模型可能漏记，重要内容也可以直接记录。正文最多 1000 字，可重复使用 `--attach` 添加最多五个文件。

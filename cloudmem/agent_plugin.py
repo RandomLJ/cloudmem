@@ -64,14 +64,51 @@ def claude_hook_command(home):
 
 
 def configure_claude_hooks(path, home, *, remove=False, preview=False):
+    return _configure_prompt_hook(path, claude_hook_command(home), "Claude", remove, preview)
+
+
+def codex_hooks_path(root):
+    return Path(os.environ.get("CODEX_HOME") or root / ".codex").expanduser() / "hooks.json"
+
+
+def configure_codex_hooks(path, home, *, remove=False, preview=True):
+    args = [sys.executable, "-I", "-m", "cloudmem", "--home", str(home.resolve()), "codex-hook"]
+    if os.name == "nt":
+        if any(c in arg for arg in args for c in '%!$\x60"\r\n&|<>^'):
+            raise ValueError("Codex 钩子路径含不支持的 shell 字符")
+        # Codex uses PowerShell on Windows, unlike the Antigravity cmd handler.
+        exe = f'& "{args[0]}"' if " " in args[0] else args[0]
+        command = f'{exe} -I -m cloudmem --home "{args[5]}" codex-hook'
+    else:
+        command = shlex.join(args)
+    cmd = {"type": "command", "command": command, "timeout": 8}
+    stop = {**cmd, "command": command.removesuffix("codex-hook") + "codex-stop"}
+    result = _configure_prompt_hook(path, cmd, "Codex", remove, preview, stop=stop)
+    return {**result, "command": command, "stop_command": stop["command"], "message": (
+        "移除 Codex 自动记忆钩子，保留 Skill 和现有记录。" if remove else
+        "本地规则处理输入和最终答复，提取决定及工作摘要，按库策略保存和同步。请在 Codex /hooks 中审核两个钩子。")}
+
+
+def _configure_prompt_hook(path, cmd, client, remove, preview, *, stop=None):
     before, config = _read_config(path, hooks=True)
     hooks = config.setdefault("hooks", {})
     if not isinstance(hooks, dict):
-        raise ValueError("Claude 配置中的 hooks 必须是 JSON 对象")
-    entries = hooks.setdefault("UserPromptSubmit", [])
+        raise ValueError(f"{client} 配置中的 hooks 必须是 JSON 对象")
+    events = {"UserPromptSubmit": cmd}
+    if stop:
+        events["Stop"] = stop
+    changed = [_edit_hook(hooks, event, handler, client, remove, path)
+               for event, handler in events.items()]
+    status = ("remove" if remove else "install") if any(changed) else "unchanged"
+    if not preview and any(changed):
+        _write_config(path, config, before)
+    return {"config": str(path), "preview": preview, "status": status}
+
+
+def _edit_hook(hooks, event, cmd, client, remove, path):
+    entries = hooks.get(event, [])
     if not isinstance(entries, list):
-        raise ValueError("Claude UserPromptSubmit 钩子必须是列表")
-    cmd = claude_hook_command(home)
+        raise ValueError(f"{client} {event} 钩子必须是列表")
     target_block = {"hooks": [cmd]}
     existing_idx = [
         idx for idx, item in enumerate(entries)
@@ -79,19 +116,19 @@ def configure_claude_hooks(path, home, *, remove=False, preview=False):
         and any(isinstance(h, dict) and "cloudmem" in str(h.get("command", "")) for h in item["hooks"])
     ]
     if existing_idx and any(entries[i] != target_block for i in existing_idx):
-        raise ValueError("已有不同的 Claude CloudMem 钩子，请手动检查 .claude/settings.json")
+        raise ValueError(f"已有不同的 {client} CloudMem 钩子，请手动检查 {path}")
     present = bool(existing_idx)
-    result = {"config": str(path), "preview": preview}
     if present == (not remove):
-        return {**result, "status": "unchanged"}
+        return False
     if remove:
         for idx in reversed(existing_idx):
             entries.pop(idx)
+        if not entries:
+            hooks.pop(event)
     else:
         entries.append(target_block)
-    if not preview:
-        _write_config(path, config, before)
-    return {**result, "status": "remove" if remove else "install"}
+        hooks[event] = entries
+    return True
 
 
 def cursor_rule_markdown(home):
@@ -289,7 +326,8 @@ def _stdio_command(home, writable, artifact_directory, *, smart=False):
     return {"command": sys.executable, "args": args}
 
 
-def _skill_markdown(home: Path, *, writable: bool, artifact_directory: Path | None, cli_only=False, codex=False, legacy=False) -> str:
+def _skill_markdown(home: Path, *, writable: bool, artifact_directory: Path | None, cli_only=False,
+                    codex=False, legacy=False, continuation=True) -> str:
     if os.name == "nt":
         python, folder = (v.replace("'", "''") for v in (sys.executable, str(home)))
         cli = f"& '{python}' -m cloudmem --home '{folder}'"
@@ -318,10 +356,19 @@ def _skill_markdown(home: Path, *, writable: bool, artifact_directory: Path | No
     )
     if writable and cli_only and not legacy:
         write_section += f'   - On explicit request use `{cli} remember "<text>" --topic "<project>" --title "<title>"`.\n'
+    trigger = workflow = ""
+    if codex and continuation:
+        trigger = "  Use when resuming project work (继续工作), including handoffs from another assistant.\n"
+        workflow = (
+            "   - When resuming work without enough context, use the named project or current project folder "
+            f"with `{cli} list --topic \"<project>\" --limit 5`. "
+            "Check decisions and pending work against current files. Skip redundant lookups.\n"
+        )
     return (
         "---\n"
         "name: cloudmem\n"
         "description: >-\n"
+        f"{trigger}"
         "  Recall prior project decisions, compare revision history, inspect attachments, and coordinate\n"
         "  versioned memory across AI agents through the user's local CloudMem library.\n"
         "---\n\n"
@@ -330,6 +377,7 @@ def _skill_markdown(home: Path, *, writable: bool, artifact_directory: Path | No
         "## Workflow\n\n"
         f"Use the CLI below{' in PowerShell' if os.name == 'nt' else ''}. {connection} "
         "Run commands only within the user's granted permissions.\n\n"
+        f"{workflow}"
         f"   - Check the library with `{cli} doctor`. For a new library, use `{cli} setup` on request.\n"
         f"   - Search decisions (`--limit` accepts 1–10): `{cli} recall \"<keywords>\" --local --limit 5`\n"
         f"   - Browse current records / topics when keywords miss: `{cli} list [--topic <TOPIC>] [--limit 20] [--all]`\n"

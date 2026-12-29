@@ -14,6 +14,8 @@ from . import __version__
 from .agent_plugin import (
     configure_agent,
     configure_claude_hooks,
+    codex_hooks_path,
+    configure_codex_hooks,
     configure_hooks,
     CLIENT_CONFIGS,
     _skill_markdown,
@@ -245,10 +247,14 @@ def _detect_extra_clients(root):
     return found
 
 
-def _codex_skill(home, *, legacy=False):
+def _codex_skill(home, *, legacy=False, continuation=True):
     # 0.7 predates both client attribution and the CLI save example.
     return _skill_markdown(home, writable=True, artifact_directory=None, cli_only=True,
-                           codex=not legacy, legacy=legacy).encode()
+                           codex=not legacy, legacy=legacy, continuation=continuation).encode()
+
+
+def _previous_codex_skills(home):
+    return (_codex_skill(home, legacy=True), _codex_skill(home, continuation=False))
 
 
 def _matches_file(path, content):
@@ -256,11 +262,11 @@ def _matches_file(path, content):
             and path.read_bytes().replace(b"\r\n", b"\n") == content)
 
 
-def _install_file(path, content, preview, *, upgrade_from=None):
+def _install_file(path, content, preview, *, upgrade_from=()):
     if path.is_symlink() or path.exists():
         if _matches_file(path, content):
             return "unchanged"
-        if upgrade_from is None or not _matches_file(path, upgrade_from):
+        if not any(_matches_file(path, version) for version in upgrade_from):
             raise ValueError(f"已有不同的配置，未覆盖 {path}")
         if not preview:
             atomic_write(path, content)
@@ -276,7 +282,7 @@ def _configure_extra(key, root, home, artifact, *, preview):
     if key == CODEX:
         path = root / ".codex/skills/cloudmem/SKILL.md"
         content = _codex_skill(home)
-        action = _install_file(path, content, preview, upgrade_from=_codex_skill(home, legacy=True))
+        action = _install_file(path, content, preview, upgrade_from=_previous_codex_skills(home))
         ok = preview or _matches_file(path, content)
     else:
         path = root / CLIENT_CONFIGS[key]
@@ -374,6 +380,8 @@ def disconnect(home, key, *, dry_run=False, profile=None):
             actions.append((configure_claude_hooks, root / ".claude/settings.json", {}))
         generated = None
         if key == CODEX:
+            if codex_hooks_path(root).exists():
+                actions.append((configure_codex_hooks, codex_hooks_path(root), {}))
             generated = root / ".codex/skills/cloudmem/SKILL.md"
             content = _codex_skill(home)
         if key == CURSOR:
@@ -383,11 +391,13 @@ def disconnect(home, key, *, dry_run=False, profile=None):
             if fn(path, home, remove=True, preview=True, **kwargs)["status"] == "remove":
                 paths.append(str(path))
         if generated and (generated.exists() or generated.is_symlink()):
+            if key == CODEX and _matches_file(generated, _codex_skill(home, continuation=False)):
+                content = _codex_skill(home, continuation=False)
             _install_file(generated, content, True)
             paths.append(str(generated))
         if not dry_run:
             for fn, path, kwargs in actions:
-                fn(path, home, remove=True, **kwargs)
+                fn(path, home, remove=True, preview=False, **kwargs)
             if generated and str(generated) in paths and _install_file(generated, content, True) == "unchanged":
                 generated.unlink()
     return {"client": key, "paths": paths, "preview": dry_run, "restart_required": bool(paths)}

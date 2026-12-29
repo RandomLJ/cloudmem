@@ -18,6 +18,101 @@ class HandoffQualityTests(unittest.TestCase):
         return [n for n in self.client.indexed_notes().values()
                 if n["current"] and all(n.get(k) == v for k, v in filters.items())]
 
+    def test_hook_budget_includes_preferences_and_preserves_late_todo(self):
+        for i in range(3):
+            self.client.queue(dict(topic="个人偏好", title=str(i), kind="preference",
+                                   summary=str(i) + "偏好" * 180, state="confirmed"))
+        for i in range(12):
+            self.client.queue(dict(topic="Aurora", title=str(i), kind="decision",
+                                   summary=str(i) + '内容"\\' * 140, state="confirmed"))
+        text = "已完成索引。" * 100 + "待办：复查断网重连。"
+        key = self.client.queue(dict(topic="Aurora", title="进度", kind="progress",
+                                     summary=text, state="draft"))["id"]
+        ctx = memory.turn(self.client, "继续工作", "Codex", "Aurora")["context"]
+        payload = ctx[ctx.index("[{"):]
+        self.assertLessEqual(len(payload), memory.AUTO_RECORD_CHARS)
+        self.assertIn("复查断网重连", json.loads(payload)[0]["summary"])
+        self.assertEqual(self.client.indexed_notes()[key]["summary"], text)
+
+    def test_cross_agent_revision_and_history(self):
+        first = "我们决定把重试间隔定为 30 秒，降低队列拥堵。下一步验证批量提交。"
+        change = "我们决定把重试间隔改为 45 秒，压测发现服务限流。下一步验证弱网恢复。"
+        memory.turn(self.client, first, "Antigravity", "BirchCove")
+        old = self.current()[0]
+        event = dict(hook_event_name="UserPromptSubmit", cwd="BirchCove", prompt=change)
+        for _ in range(2):
+            memory.prompt_hook(self.client.home, json.dumps(event).encode(), "Codex")
+        memory.turn(self.client, first, "DSH", "BirchCove")
+        self.assertEqual(self.client.status()["records"], 2)
+        current, = self.current()
+        self.assertEqual(current["previous"], old["id"])
+        self.assertEqual(current["source"], "Codex")
+        for source in ("DSH", "Codex", "Antigravity"):
+            ctx = memory.turn(self.client, "继续工作", source, "BirchCove")["context"]
+            self.assertIn("45 秒", ctx)
+            self.assertNotIn("30 秒", ctx)
+            self.assertNotIn("批量提交", ctx)
+            hist = memory.turn(self.client, "继续工作。上一版是多少？", source, "BirchCove")["context"]
+            self.assertIn("30 秒", hist)
+            self.assertIn('"current": false', hist)
+        self.assertEqual(memory.prompt_hook(self.client.home, json.dumps(dict(event, agent_id="child")), "Codex"), {})
+        self.assertEqual(memory.prompt_hook(self.client.home, b'{}', "Codex"), {})
+
+    def test_no_replacement_of_distinct_ambiguous_or_manual_decisions(self):
+        for project in ("Aster", "Birch"):
+            memory.turn(self.client, "我们决定把重试间隔定为 30 秒。", "DSH", project)
+        memory.turn(self.client, "我们决定把超时时间改为 60 秒。", "Codex", "Birch")
+        memory.turn(self.client, "我们决定把重试间隔改为 45 秒，仅供讨论。", "DSH", "Birch")
+        self.assertEqual(len(self.current(topic="Birch")), 2)
+        self.client.queue(dict(topic="Birch", title="重试间隔的决定", kind="decision",
+                               summary="把重试间隔改为 39 秒。", source="CloudMem UI", state="confirmed"),
+                          replace_current=True)
+        for value in (44, 55):
+            memory.turn(self.client, f"我们决定把重试间隔改为 {value} 秒。", "Codex", "Birch")
+        conflicts = self.current(topic="Birch", title="重试间隔的决定")
+        self.assertEqual(len(conflicts), 3)
+        self.assertTrue(all(n["conflicts"] for n in conflicts))
+        self.assertEqual(len(self.current(topic="Aster")), 1)
+        self.assertEqual(len(self.current(title="超时时间的决定")), 1)
+
+    def test_natural_decisions_follow_project_across_agents(self):
+        cwd = str(self.root / "LumenPier")
+        for text in ("我们决定把重试间隔改为 23 秒，避免重复扣款。下一步验证断网重连。",
+                     "采用本地队列，就按这个定。", "就这么定了，周四上线。",
+                     "关于 LumenPier，最终决定使用灰度发布。",
+                     "关于 Other，最终决定使用独立集群。"):
+            memory.turn(self.client, text, "DSH", cwd)
+        self.assertEqual(len(self.current(topic="LumenPier")), 4)
+        event = dict(hookEventName="PreInvocation", lastUserInput="继续工作", cwd=cwd)
+        reply = memory.antigravity_hook(self.client.home, json.dumps(event))
+        context = reply["injectSteps"][0]["systemMessage"]["systemMessage"]
+        self.assertIn("skip further memory searches", context)
+        for phrase in ("23 秒", "重复扣款", "断网重连", "本地队列", "周四", "灰度发布"):
+            self.assertIn(phrase, context)
+        self.assertNotIn("独立集群", context)
+        self.assertNotIn("23 秒", memory.turn(self.client, "继续工作", "DSH", "Other")["context"])
+
+    def test_tentative_private_and_routine_phrases_do_not_create_decisions(self):
+        for text in ("我们决定先试试 15 秒，后面再定。", "我们决定了吗，还是继续讨论？",
+                     "草案，最终决定用 30 秒。", "我们决定用 20 秒，这只是个例子。",
+                     "我们决定用 17 秒，先别记。", "今天午饭吃什么",
+                     "我们决定用 18 秒，还没通过评审。", "我们决定用 19 秒，仅供讨论。"):
+            with self.subTest(text=text):
+                result = memory.turn(self.client, text, "DSH", "LumenPier")
+                if "先别记" in text:
+                    self.assertEqual(result["context"], "")
+                self.assertEqual(self.client.status()["records"], 0)
+                self.assertEqual(memory.candidates(self.client), [])
+
+    def test_acknowledgement_request_is_not_part_of_the_handoff(self):
+        text = "我们决定把退避时间改为 43 秒，避免过载。下一步验证批量导入。"
+        memory.turn(self.client, text + "只回复收到，无需操作文件。", "DSH", "PineHaven")
+        memory.turn(self.client, text, "Antigravity", "PineHaven")
+        notes = self.current(topic="PineHaven")
+        self.assertEqual([n["summary"] for n in notes], [text.removeprefix("我们决定")])
+        memory.turn(self.client, "就这么定了，帮我写个说明。", "DSH", "PineHaven")
+        self.assertEqual(self.client.status()["records"], 1)
+
     def test_repeat_automatic_capture_is_deduplicated_across_sources_and_kinds(self):
         first = memory.suggest(
             self.client, "progress", "Aurora", "Phase 1",

@@ -77,6 +77,7 @@ async function api(action, data = {}) {
     body: JSON.stringify({...data, action}),
   });
   if (r.status === 403) throw Error(tr('请运行 cloudmem ui 重新打开资料库。', 'Run cloudmem ui to reopen the library.'));
+  if (action === 'save' && r.status === 409) return {status: 'stale'};
   if (!r.ok) {
     let err;
     try { err = (await r.json()).error; } catch {}
@@ -249,7 +250,7 @@ async function load(savedId) {
   for (const n of items) {
     if (n.source) sources.add(n.source);
     if (n.current) topics.set(n.topic, (topics.get(n.topic) || 0) + 1);
-    n.search = [n.topic, n.title, n.summary, n.source, n.id, ...n.files].join(' ').toLowerCase();
+    n.search = [n.topic, n.original_topic, n.title, n.summary, n.source, n.id, ...n.files].join(' ').toLowerCase();
   }
   state.topics = topics;
   state.storageInfo = describeStorage(state.storage, state.provider, state.demo);
@@ -537,6 +538,9 @@ function renderProjectOverview(box, name) {
     tr('暂无可复制的当前无冲突记录', 'No current non-conflicting records available to copy');
 
   actions.append(privacyBtn, handoffBtn);
+  if (!state.demo && !['个人偏好', '随记'].includes(name)) {
+    actions.append(button(tr('整理项目', 'Organize'), () => organizeProject(name), 'ov-btn'));
+  }
   top.append(identity, actions);
 
   // Latest progress snippet
@@ -821,9 +825,12 @@ function renderOnboarding() {
   cmdBox.append(cmdCode, copyBtn);
   const terminal = element('details');
   terminal.append(element('summary', tr('用终端接入', 'Connect from a terminal')), cmdBox);
+  const choices = element('div', '', 'quick-setup');
+  choices.append(button(tr('接入 AI 助手', 'Connect an assistant'), () => openClients(), 'primary'));
+  if (!state.demo) showQuickSetup(choices);
   wrap.append(
     element('h1', tr('从一个助手开始', 'Start with one assistant')),
-    button(tr('选择 AI 助手', 'Choose AI assistants'), () => openClients(), 'primary'),
+    choices,
     element('p', tr(
       '接入后重启助手，说「用 CloudMem 记住，周六 9:40 到场」。新开对话或换 AI，问「查 CloudMem，我几点到？」',
       'Restart the connected assistant. Say “Use CloudMem to remember I arrive Saturday at 9:40.” In a new chat or another assistant, ask “Check CloudMem. When do I arrive?”'
@@ -1010,7 +1017,10 @@ function show(n) {
   root.append(actions);
   if (n.files.length) root.append(element('h3', tr('本版附件', 'Attachments in this version')));
   for (const name of n.files) root.append(button('↓  ' + name, () => run(() => download(n.id, name)), 'file'));
-  root.append(element('h3', tr('版本历史与追溯 · ', 'Version history & lineage · ') + siblings.length));
+  if (siblings.length === 1) return;
+  const history = element('details', '', 'history');
+  history.append(element('summary', tr('版本历史 · ', 'Version history · ') + siblings.length));
+  root.append(history);
   for (const m of siblings) {
     const previous = m.id === n.previous || n.supersedes?.includes(m.id);
     const label = previous ? tr('本版替换', 'Replaced by this version') :
@@ -1018,7 +1028,7 @@ function show(n) {
     const b = versionButton(m, [date(m.date), m.source || m.id, label].join(' · '),
       () => navigate('全部版本', '', m.id));
     b.classList.toggle('active', m.id === n.id);
-    root.append(b);
+    history.append(b);
   }
 }
 
@@ -1035,6 +1045,7 @@ function editorHeading(existing = $('topic').readOnly) {
 }
 
 function renderChoices() {
+  if ($('choices').querySelector('.review-latest')) return;
   $('choices').replaceChildren();
   if (parents.length <= 1) return;
   $('choices').append(element('small', tr('点击一个版本填入下方，可继续修改', 'Click a version to fill in the content below, then keep editing')));
@@ -1045,6 +1056,37 @@ function renderChoices() {
       $('summary').focus();
     }));
   }
+}
+
+async function reviewLatest() {
+  const previous = editorVersions;
+  await load();
+  const latest = state.items.filter(m => m.current && m.topic === $('topic').value &&
+    m.title === $('title').value && ['confirmed', 'verified'].includes(m.state));
+  const origin = m => m.original_topic || m.topic;
+  if (!latest.length || latest.some(m => origin(m) !== origin(previous[0])) ||
+      previous.some(m => !state.items.some(item => item.id === m.id))) {
+    return message(tr('原记录已删除或项目已变化。请先复制草稿，再关闭编辑器检查记录。',
+      'A record was removed or the project changed. Copy your draft before closing to inspect the library.'), true);
+  }
+  editorVersions = latest;
+  parents = latest.map(m => m.id);
+  $('heading').textContent = editorHeading();
+  const choices = $('choices');
+  choices.replaceChildren(element('strong', tr('版本有变动，草稿已保留。请核对后再保存。',
+    'Versions changed. Your draft is still here. Review the latest content before saving.')));
+  const versions = element('div', '', 'latest-versions');
+  for (const m of latest.slice(0, 5)) {
+    versions.append(element('small', [m.source || m.id, date(m.date)].join(' · ')), element('p', m.summary));
+  }
+  const label = element('label', '', 'review-latest');
+  const check = element('input');
+  check.type = 'checkbox';
+  check.required = true;
+  label.append(check, tr('我已核对以上版本', 'I reviewed the versions above'));
+  choices.append(versions, label);
+  choices.scrollTop = 0;
+  choices.scrollIntoView({block: 'start'});
 }
 
 function edit(n, versions = []) {
@@ -1069,6 +1111,7 @@ $('form').onsubmit = e => {
     const r = await api('save', {
       topic: $('topic').value, title: $('title').value, summary: $('summary').value, parents,
     });
+    if (r.status === 'stale') return reviewLatest();
     $('editor').close();
     await load(r.id);
     message(r.status === 'duplicate' ? tr('该内容已存在。', 'This content already exists.') : tr('已保存到本机。', 'Saved locally.'));

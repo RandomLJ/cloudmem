@@ -153,6 +153,8 @@ def exercise(page, url, client):
     get("#summary").fill("周日 21:00")
     get("#summary").press("Control+Enter")
     expect(get(".copy")).to_have_text("周日 21:00")
+    expect(get(".history .version").first).to_be_hidden()
+    get(".history summary").click()
     expect(get(".version")).to_have_count(4)
 
     get("#pull").click()
@@ -218,6 +220,40 @@ def exercise(page, url, client):
     assert not errors, errors
 
 
+def exercise_stale_edit(page, server):
+    client = server.client
+    note = dict(topic="Review", title="Departure", state="confirmed")
+    first = client.queue(dict(note, summary="Friday"))["id"]
+    page.goto(f"http://{server.authority}/#{server.key}")
+    get = page.locator
+    get("#lang-toggle").click()
+    get("#query").fill("Departure")
+    get(".actions .primary").click()
+    get("#summary").fill("Monday")
+    for day in ("Saturday", "Sunday"):
+        client.queue(dict(note, summary=day, previous=first))
+        get("#summary").press("Control+Enter")
+        expect(get("#choices")).to_contain_text(day)
+        expect(get("#choices")).to_contain_text("Your draft is still here")
+        assert page.evaluate("document.querySelector('#editor').scrollWidth <= innerWidth")
+        expect(get("#summary")).to_have_value("Monday")
+        get("#form .primary").click()
+        expect(get("#editor")).to_be_visible()
+        get("#choices input").check()
+    expect(get("#choices p")).to_have_count(2)
+    get("#form .primary").click()
+    expect(get(".copy")).to_have_text("Monday")
+    assert [r["summary"] for r in client.recall("Departure")] == ["Monday"]
+    get(".actions .primary").click()
+    get("#summary").fill("Keep this text")
+    client.forget(client.recall("Departure")[0]["id"])
+    get("#form .primary").click()
+    expect(get("#error")).to_contain_text("Copy your draft")
+    expect(get("#summary")).to_have_value("Keep this text")
+    get("#cancel").click()
+    get("#lang-toggle").click()
+
+
 if __name__ == "__main__":
     with TemporaryDirectory() as tmp, sync_playwright() as pw:
         root = Path(tmp)
@@ -230,6 +266,7 @@ if __name__ == "__main__":
                 exercise(browser.new_page(viewport={"width": 1370, "height": 828}),
                          f"http://{server.authority}/#{server.key}", client)
                 exercise_empty(browser.new_page(viewport={"width": 390, "height": 844}), root)
+                exercise_stale_edit(browser.new_page(viewport={"width": 390, "height": 844}), server)
                 exercise_review_and_pause(browser.new_page(viewport={"width": 390, "height": 844}), server)
                 browser.close()
                 print("Browser smoke passed")

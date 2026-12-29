@@ -4,17 +4,26 @@
 
 **Switch AI agents. Keep your work.** Save a project decision in one assistant and recall it in another. Review earlier versions and manage notes and files on your computer.
 
-[Try the interactive demo](https://randomlj.github.io/cloudmem/) · [Install](#install-cloudmem-10) · [Watch the one-minute handoff (Chinese)](https://randomlj.github.io/cloudmem/#video) · [简体中文](README.zh-CN.md)
+[Try the interactive demo](https://randomlj.github.io/cloudmem/) · [Install](#install-cloudmem) · [Watch the one-minute handoff (Chinese)](https://randomlj.github.io/cloudmem/#video) · [简体中文](README.zh-CN.md)
 
 [![Simulated handoff of a retry delay from DeepSeek Harness to a fresh Antigravity chat](docs/handoff.gif)](https://randomlj.github.io/cloudmem/)
 
 **Tested on 1.0.1.** DeepSeek Harness saved a 17-second retry delay to avoid duplicate billing. A fresh Antigravity chat retrieved the delay, the reason and the pending timeout tests. Both assistants were explicitly asked to use CloudMem on one PC. [Test notes](docs/validation.md)
 
-Connect Codex, Claude Code, Cursor, Gemini CLI, Antigravity or DeepSeek Harness. Start on one computer without cloud storage. Local SQLite data is plaintext and recalled content may reach your model. Try fictional data first.
+**What if two assistants change the same plan?** One moves a podcast release to Saturday, the other to Sunday. After sync, CloudMem shows both answers. Once you confirm Sunday at 9 pm and the other copy syncs, an older form can no longer overwrite your decision. [Listed in Awesome Agent Memory](https://github.com/tfatykhov/awesome-agent-memory/pull/79).
 
-## Install CloudMem 1.0
+<details>
+<summary>Reproduce the conflict offline with Python 3.10+</summary>
 
-Download [install.py](https://github.com/RandomLJ/cloudmem/releases/download/v1.0.1/install.py) and run it with Python 3.10 or later.
+From the repository root, run `python examples/demo.py --lang en`. The [example](examples/demo.py) uses two temporary stores and a shared folder on one computer. No model, account or extra packages required. To resolve a conflict yourself, [open the demo dashboard](#try-a-disposable-library).
+
+</details>
+
+## Install CloudMem
+
+Start on one computer with Codex, Claude Code, Cursor, Gemini CLI, Antigravity or DeepSeek Harness. Local SQLite data is plaintext and recalled content may reach your model. Try fictional data first.
+
+Download [install.py](https://github.com/RandomLJ/cloudmem/releases/latest/download/install.py) and run it with Python 3.10 or later.
 
 ```sh
 python install.py --dashboard
@@ -28,7 +37,10 @@ The installer verifies the release wheel and creates a private Python environmen
 
 [Try a coding exercise](examples/agent-handoff/) · [Share your result](https://github.com/RandomLJ/cloudmem/issues/new?template=first-handoff.md)
 
-For a source checkout, activate a Python 3.10+ virtual environment and run `python -m pip install ".[mcp,dsh]"`, then `cloudmem ui`. To preview client setup in the terminal run `cloudmem connect --dry-run`.
+<details>
+<summary>Install from source and compare client integrations</summary>
+
+Activate a Python 3.10+ virtual environment and run `python -m pip install ".[mcp,dsh]"`, then `cloudmem ui`. Preview client setup with `cloudmem connect --dry-run`.
 
 | Client | Install target | Integration |
 | --- | --- | --- |
@@ -39,6 +51,8 @@ For a source checkout, activate a Python 3.10+ virtual environment and run `pyth
 
 The readiness check inspects local configuration and exercises the database and search. Host loading and model calls depend on the client. See [ChatGPT desktop](docs/chatgpt-desktop.md) or the [agent guide](docs/agents.md) for other integrations.
 
+</details>
+
 ## Try a disposable library
 
 Run `python -m cloudmem ui --demo` from the checkout with no extra dependencies or model account. Choose **EN** for English, open **Conflicts**, select **Resolve conflicts**, save a final schedule and inspect **All versions**. Ctrl+C stops the demo and clears its temporary data.
@@ -46,6 +60,8 @@ Run `python -m cloudmem ui --demo` from the checkout with no extra dependencies 
 ![Compare two versions of a podcast schedule in the local dashboard](docs/dashboard.png)
 
 ## Everyday use
+
+Automatic hooks share a 1,600-character budget for records and preferences. Full notes stay available on demand. [See the token measurements](docs/validation.md).
 
 New libraries save automatic suggestions locally as drafts. Agents can miss things. To capture a specific decision yourself, run the following commands.
 

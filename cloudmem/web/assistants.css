@@ -1,9 +1,25 @@
 #assistants{background:transparent;color:#e3f5eb;border-color:#42645f;margin:0 0 10px;text-align:left;padding:9px 12px}
 #assistants:hover{background:#254943}
 #client-dialog{width:min(630px,94vw);max-height:88dvh;overflow:auto}
+#project-dialog{width:min(480px,94vw);overflow-wrap:anywhere}
+#project-dialog p{font-size:14px;line-height:1.6;color:var(--muted)}
+#project-options .row{gap:10px;padding:10px 0}
+#project-options select{flex:1;min-width:0}
 #client-dialog>p,.client-row p{font-size:13px;color:var(--muted);line-height:1.55;margin:6px 0}
 .client-row{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:15px 0;border-top:1px solid var(--line)}
 .client-row button{flex:none}
+.client-row>div:first-child{min-width:0;overflow-wrap:anywhere}
+.client-actions{display:grid;gap:6px;flex:none}
+.client-actions .primary+button{font-size:12px;padding:5px;background:none;border-color:transparent;color:var(--muted)}
+#client-list summary{cursor:pointer;color:var(--green);padding:12px 0;font-weight:600}
+#client-list details{border-top:1px solid var(--line)}
+.quick-setup .quick-buttons{justify-content:flex-start;flex-wrap:wrap;gap:8px;margin:12px 0}
+.quick-setup small{color:var(--muted);line-height:1.6}
+@media(max-width:530px){
+  .client-row{flex-wrap:wrap}
+  .client-row>div:first-child{width:100%}
+  .client-actions{display:flex;align-items:center;flex-wrap:wrap;max-width:100%}
+}
 .client-title{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:4px}
 #client-list{margin:16px 0;border-bottom:1px solid var(--line)}
 #client-status{overflow-wrap:anywhere;margin-top:12px;background:var(--pale);padding:10px;border-radius:8px;font-size:13px}

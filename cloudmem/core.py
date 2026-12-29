@@ -14,6 +14,7 @@ import tempfile
 import time
 
 from .index import initialize_index
+from . import projects
 from .files import exclusive_lock, atomic_write, component, file_hash, json_bytes, read_json
 from .storage import CHANGE_ID as ID, Drive, key_parts, load_drive
 
@@ -229,6 +230,10 @@ def check_archive_key(key, record_id):
     raise ValueError("归档路径与记录不匹配")
 
 
+class StaleRevision(ValueError):
+    """The dashboard's selected versions are no longer current."""
+
+
 class CloudMem:
     def __init__(self, home: Path, drive: Drive | None = None):
         self.home = home.resolve()
@@ -257,11 +262,15 @@ class CloudMem:
     def indexed_notes(self):
         """Build a local read view shared by recall, list and the dashboard."""
         rows = self.rows()
+        mapping = projects.names(self.home, (n["topic"] for n, _ in rows))
         replaced = replaced_ids(note for note, _ in rows)
         notes = {}
         heads = defaultdict(list)
         for note, pending in rows:
             key = note["id"]
+            canonical = projects.resolve(mapping, note["topic"])
+            if canonical != note["topic"]:
+                note["original_topic"], note["topic"] = note["topic"], canonical
             # Each row was freshly decoded. Never write display fields back to storage.
             note.update(current=key not in replaced, pending=pending, conflicts=[],
                         files=[f["name"] for f in note["files"]])
@@ -285,13 +294,21 @@ class CloudMem:
         with closing(self.connect()) as db:
             return {target for (target,) in db.execute("SELECT target FROM tombstones")}
 
+    def project_name(self, topic, content=""):
+        with closing(self.connect()) as db:
+            known = [r[0] for r in db.execute("SELECT DISTINCT json_extract(data, '$.topic') FROM notes")]
+        return projects.resolve(projects.names(self.home, known), topic, incoming=True, content=content)
+
     def queue(self, candidate, *, replace_current=False, expected_heads=None, pending=True, local_only=False):
         if not isinstance(candidate, dict):
             raise ValueError("归档需要 JSON 对象")
         title = clean(candidate.get("title", ""), 100, True)
         topic = component(clean(candidate.get("topic", ""), 72, True))
-        local_only = local_only or project_in_list(topic, read_privacy(self.home)["local_only_projects"])
         summary = clean(candidate.get("summary", ""), SUMMARY_MAX, True)
+        restricted = read_privacy(self.home)["local_only_projects"]
+        local_only = local_only or project_in_list(topic, restricted)
+        topic = self.project_name(topic, title + " " + summary)
+        local_only = local_only or project_in_list(topic, restricted)
         source = clean(candidate.get("source", ""), 200)
         state = candidate.get("state", "draft")
         if state not in {"draft", "confirmed", "verified", "artifact"}:
@@ -328,11 +345,17 @@ class CloudMem:
             attachments.append((path, {"name": name, "sha256": file_hash(path)}))
         with closing(self.connect()) as db, db:
             db.execute("BEGIN IMMEDIATE")
+            canonical = topic
+            parent_topic = None
             for parent in filter(None, [previous, *supersedes]):
                 row = db.execute("SELECT data FROM notes WHERE id=?", (parent,)).fetchone()
                 if not row:
                     continue
                 prior = json.loads(row[0])
+                if self.project_name(prior["topic"]) == canonical:
+                    if parent_topic and parent_topic != prior["topic"]:
+                        raise ValueError("不能跨原始项目替换多个版本")
+                    topic = parent_topic = prior["topic"]
                 same_slot = (prior["topic"], prior["title"]) == (topic, title)
                 if expected_heads and kind is None and prior.get("kind"):
                     kind = prior["kind"]
@@ -351,7 +374,7 @@ class CloudMem:
                 if expected_heads is not None and (
                         not expected_heads.issubset(current)
                         or (expected_heads & confirmed and expected_heads != confirmed)):
-                    raise ValueError("版本已变动，请刷新后重试")
+                    raise StaleRevision("版本已变动，请刷新后重试")
                 if correct and len(confirmed) == 1:
                     previous, = confirmed
                     head = current[previous]
@@ -510,7 +533,8 @@ class CloudMem:
         if not pull_only:
             restricted = read_privacy(self.home)["local_only_projects"]
             for note, _ in self.rows(pending_only=True):
-                if project_in_list(note["topic"], restricted):
+                if restricted and (project_in_list(note["topic"], restricted)
+                                   or project_in_list(self.project_name(note["topic"]), restricted)):
                     continue
                 if (selected is not None and note["id"] not in selected) or note.get("local_only"):
                     continue
@@ -713,7 +737,7 @@ class CloudMem:
             raise ValueError("limit 应在 1–100 之间")
         notes = self.indexed_notes().values()
         topics = Counter(n["topic"] for n in notes if n["current"])
-        wanted = topic.strip().casefold() if isinstance(topic, str) else ""
+        wanted = self.project_name(topic).strip().casefold() if isinstance(topic, str) else ""
         matched = [n for n in notes if (include_history or n["current"])
                    and (not wanted or n["topic"].casefold() == wanted)]
         matched.sort(key=lambda n: (n["date"], n["id"]), reverse=True)

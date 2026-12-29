@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+## 1.1.0 - 2026-12-29
+
+- Limit automatic hook records and preferences together to 1,600 serialized characters. Shorten long progress notes while retaining a marked next step when possible. Full records remain available on demand.
+
+- Keep unsaved text in the editor when another revision arrives. Review the latest versions before saving again. Expand version history on demand.
+- Run the offline conflict example in English with `python examples/demo.py --lang en` or in Chinese with `python examples/demo.py`. Both demonstrate rejection of an outdated save.
+
+- Connect a detected assistant from the empty dashboard. On supported systems CloudMem opens Codex for approval and checks the two registrations against the local Codex report.
+- Group project names regardless of case. Use the project overview to link and unlink local aliases without rewriting records or publishing changes.
+- Add opt-in Codex UserPromptSubmit and Stop hooks via `cloudmem codex-hooks`. Pair prompts with final replies to capture project progress and outstanding work as drafts. The default Codex skill remains on demand.
+- Link explicit changes to selected timing decisions to their previous version. Ordinary continuation uses current records.
+- Smart hooks use the current folder for decisions without a named topic. They skip more tentative statements and recognize “先别记”. Resuming a project now discourages redundant searches.
+- The Codex skill suggests checking current project records when resuming work with missing context. Explicit save permissions are unchanged.
 - Start with one assistant. The empty dashboard keeps the terminal command under an expandable section.
 - Reconnect an unmodified 0.7 Codex skill for the same Python and library without manually replacing the file. Custom skills still require review.
 

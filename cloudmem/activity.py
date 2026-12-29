@@ -65,7 +65,7 @@ def _normalize_activity(raw):
         if client_id not in RECORDABLE_IDS or not isinstance(entry, dict):
             continue
         item = {}
-        for key in ("last_read", "last_write"):
+        for key in ("last_read", "last_write", "last_stop"):
             value = _valid_time(entry.get(key))
             if value is not None:
                 item[key] = value
@@ -86,12 +86,12 @@ def _load_activity(home):
 
 
 def _update(home, client_id, operation, at=None):
-    if client_id not in RECORDABLE_IDS or operation not in ("read", "write"):
+    if client_id not in RECORDABLE_IDS or operation not in ("read", "write", "stop"):
         return False
     try:
         home = Path(home).expanduser().resolve()
         home.mkdir(parents=True, exist_ok=True)
-        key = "last_read" if operation == "read" else "last_write"
+        key = "last_" + operation
         stamp = _valid_time(at) if at is not None else _now()
         if stamp is None:
             stamp = _now()
@@ -144,7 +144,8 @@ def _configured(root, home, name):
         path = root / ".codex/skills/cloudmem/SKILL.md"
         if not path.exists():
             return False
-        return True if _matches_file(path, _codex_skill(home)) else None
+        return True if any(_matches_file(path, _codex_skill(home, continuation=mode))
+                           for mode in (True, False)) else None
     if name == "dsh":
         base = _resolve_dsh_home(root, None)
         results = [patch_status(base, p, _dsh_patch(home, None))["status"] for p in _dsh_profiles(base)]
@@ -171,6 +172,7 @@ def report(home):
     activity = _load_activity(home)
     rows = []
     for name in RECORDABLE_IDS:
+        mode = MODES[name]
         if name == UNKNOWN_MCP_ID:
             if name not in activity:
                 continue
@@ -178,9 +180,14 @@ def report(home):
         else:
             try:
                 configured = _configured(root, home, name)
+                if name == "codex":
+                    from .agent_plugin import codex_hooks_path, configure_codex_hooks
+                    path = codex_hooks_path(root)
+                    if path.exists() and configure_codex_hooks(path, home, preview=True)["status"] == "unchanged":
+                        mode, configured = "hook", True
             except (OSError, ValueError, TypeError, RecursionError):
                 configured = None
         entry = activity.get(name, {})
-        rows.append(dict(id=name, name=NAMES[name], configured=configured, mode=MODES[name],
+        rows.append(dict(id=name, name=NAMES[name], configured=configured, mode=mode,
                          last_read=entry.get("last_read"), last_write=entry.get("last_write")))
     return rows

@@ -1,3 +1,15 @@
+# CloudMem 1.1.0
+
+On 2026-12-29, a Windows Python 3.10 synthetic replay compared the released 1.0.1 wheel with the 1.1.0 candidate. [Run the fixture](../examples/measure_context.py) with each version installed separately and tiktoken 0.13.0. The first run may download tokenizer data. Three long Chinese preferences accompany a growing set of long, similarly worded decisions. The prompt resumes the same project through the Codex hook path.
+
+| Decisions | 1.0.1 tokens | 1.1.0 tokens |
+| ---: | ---: | ---: |
+| 1 | 1,031 | 663 |
+| 10 | 2,227 | 921 |
+| 100 | 2,227 | 920 |
+
+These are counts for the entire returned hook string using o200k_base. Generated IDs and tied timestamps can change counts slightly. The JSON record array is limited to 1,600 characters. This is not a token ceiling or a measurement of total session cost, answer quality, model calls or disk usage. No live agent or cloud service was involved.
+
 # CloudMem 1.0.1
 
 On 2026-12-28 the installer loaded the 1.0.1 wheel with MCP and DSH dependencies in a dedicated Windows environment. DeepSeek Harness saved one fictional AtlasSeven decision. A new Antigravity CLI session received only the project name and requested fields, with read-only access to the same test library. It returned 17 seconds, avoiding duplicate billing, and the outstanding timeout tests. The library recorded a DSH write at 09:11:56 and an Antigravity read at 09:12:29 local time.

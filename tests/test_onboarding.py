@@ -33,6 +33,31 @@ class Onboarding(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, proc.stderr)
         return json.loads(proc.stdout)
 
+    def test_codex_hook_opt_in_and_removal(self):
+        root = self.root / "codex"
+        path = root / "hooks.json"
+        with patch.dict(os.environ, CODEX_HOME=str(root)):
+            self.assertTrue(self.cli("codex-hooks")["preview"])
+            self.assertFalse(path.exists())
+            root.mkdir()
+            original = {"hooks": {"UserPromptSubmit": [{"hooks": [{"command": "other"}]}]}}
+            path.write_text(json.dumps(original), encoding="utf-8")
+            self.assertEqual(self.cli("codex-hooks", "--yes")["status"], "install")
+            self.assertEqual(self.cli("codex-hooks", "--yes")["status"], "unchanged")
+            before = path.read_bytes()
+            with self.assertRaises(ValueError):
+                agent_plugin.configure_codex_hooks(path, self.root / "other", preview=False)
+            self.assertEqual(path.read_bytes(), before)
+            self.cli("codex-hooks", "--remove", "--yes")
+            self.assertEqual(json.loads(path.read_bytes()), original)
+            self.cli("codex-hooks", "--yes")
+            row = next(r for r in self.cli("activity") if r["id"] == "codex")
+            self.assertTrue(row["configured"])
+            self.assertEqual(row["mode"], "hook")
+            self.assertIn(str(path), self.cli("disconnect", "codex", "--dry-run")["paths"])
+            self.cli("disconnect", "codex")
+            self.assertEqual(json.loads(path.read_bytes()), original)
+
     def test_preflight_does_not_create_files(self):
         self.assertEqual(self.cli("doctor")["status"], "uninitialized")
         plan = self.cli("agent-install", "cursor", "gemini", "--dry-run")
@@ -258,6 +283,17 @@ class ConnectOnboarding(unittest.TestCase):
         result = self.cli("connect", "codex", "--yes")
         self.assertEqual(result["clients"]["codex"]["action"], "unchanged")
         self.assertEqual(path.read_bytes(), crlf)
+
+        previous = agent_plugin._skill_markdown(
+            self.home, writable=True, artifact_directory=None, cli_only=True,
+            codex=True, continuation=False).encode()
+        path.write_bytes(previous)
+        self.assertTrue(_configured(self.root, self.home, "codex"))
+        preview = self.cli("connect", "codex", "--dry-run")
+        self.assertEqual(preview["clients"]["codex"]["action"], "upgrade")
+        self.assertEqual(path.read_bytes(), previous)
+        self.cli("connect", "codex", "--yes")
+        self.assertIn('list --topic "<project>" --limit 5', path.read_text(encoding="utf-8"))
 
     def test_preserves_custom_client_files_before_any_writes(self):
         for filename in (".cursor/rules/cloudmem.mdc", ".codex/skills/cloudmem/SKILL.md"):

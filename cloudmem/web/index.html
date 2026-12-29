@@ -101,10 +101,16 @@
   <h3 data-tr-en="Service status">运行状态</h3><p id="service"></p>
   <button type="button" id="stop" hidden data-tr-en="Stop background service">停止后台服务</button>
 </dialog>
+<dialog id="project-dialog" aria-labelledby="project-title">
+  <div class="row"><h2 id="project-title"></h2><button id="project-close" data-tr-en="Close">关闭</button></div>
+  <p data-tr-en="Names that differ only in case are grouped automatically. Merging groups existing notes locally and routes future writes to the selected project. Original files and versions stay intact.">大小写不同的名称自动归为一个项目。归并只调整本机分类，保留原文和版本。以后使用别名写入时，会归到主项目。</p>
+  <div id="project-options"></div>
+  <p id="project-status" role="status"></p>
+</dialog>
 <dialog id="client-dialog" aria-labelledby="client-title">
   <div class="row"><h2 id="client-title" data-tr-en="AI assistants">AI 助手</h2>
     <button type="button" id="client-close" data-tr-en="Close">关闭</button></div>
-  <p data-tr-en="Restart the client after connecting. Configuration and observed activity are shown separately. Times reflect this library only.">接入后请重启客户端。配置状态与实际调用分开显示，时间只反映本机资料库。</p>
+  <p data-tr-en="Choose an assistant to connect. It can read, save, sync and delete memories. Recalled notes may reach the model. Tools may attach files. Authorized shared folders can sync records.">选择一个助手接入，即允许它读写、同步和删除记忆。召回内容可进入模型，工具可附带文件，已授权目录可同步记录。</p>
   <div id="client-status" role="status" hidden></div>
   <div id="client-list"></div>
   <div class="row"><small data-tr-en="Only client names and times are logged.">调用日志仅保留客户端名称和时间。</small>
