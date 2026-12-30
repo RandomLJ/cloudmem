@@ -194,6 +194,9 @@ class DashboardUXTests(unittest.TestCase):
         self.assertNotIn("memory-recall", html)
         self.assertNotIn("memory-kinds", html)
         self.assertIn("cloudmem connect", js)
+        assistants_js = (WEB / "assistants.js").read_text(encoding="utf-8")
+        self.assertIn("captureReasonLabel", assistants_js)
+        self.assertIn("codex_capture_stats", assistants_js)
 
 
 if __name__ == "__main__":

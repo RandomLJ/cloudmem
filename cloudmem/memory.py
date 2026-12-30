@@ -671,7 +671,7 @@ def _mark_project_local_only(client, project):
                            (json_bytes(note).decode(), record_id))
 
 
-def turn(client, prompt, source, cwd=""):
+def turn(client, prompt, source, cwd="", *, codex_event=None):
     settings = policy(client.home)
     if not isinstance(prompt, str) or settings["mode"] == "manual":
         return {"context": ""}
@@ -773,16 +773,27 @@ def turn(client, prompt, source, cwd=""):
         else:
             result = suggest(client, "preference", "个人偏好", text[:42], text, source=source)
             parts.append("CloudMem saved this preference for local review. Do not save it again.")
-    elif kinds and not tentative and source != "Codex":
+    elif kinds and not tentative:
         target = local_project or target_project
         topic_hint = json.dumps(target, ensure_ascii=False) if target else "the project name"
-        progress = (" For milestones, save progress with current state, open questions and next step."
-                    if "progress" in kinds else "")
-        parts.append(
-            f"CloudMem: use {tool} for new reusable facts only ({', '.join(kinds)}). "
-            f"Use topic {topic_hint}.{progress} Drafts are unconfirmed. Skip routine chat, "
-            "duplicates, guesses, secrets, opt-outs and transcripts. Only remember, delete or sync "
-            "on explicit request. No shell fallback.")
+        if source == "Codex":
+            from .codex_capture import _prompt_skip_reason, _ticket
+            if "progress" in kinds and codex_event:
+                ticket = _ticket(client.home, codex_event)
+                eligible, _ = _prompt_skip_reason(client.home, codex_event, prompt)
+                if ticket and eligible:
+                    parts.append(
+                        f"CloudMem: when finishing real work or decisions, save one concise draft via the CloudMem skill "
+                        f"(`memory-suggest --kind progress --topic {topic_hint} --turn-key {ticket.stem}` "
+                        "with outcome and next step). Skip routine chat, duplicates, secrets and opt-outs.")
+        else:
+            progress = (" For milestones, save progress with current state, open questions and next step."
+                        if "progress" in kinds else "")
+            parts.append(
+                f"CloudMem: use {tool} for new reusable facts only ({', '.join(kinds)}). "
+                f"Use topic {topic_hint}.{progress} Drafts are unconfirmed. Skip routine chat, "
+                "duplicates, guesses, secrets, opt-outs and transcripts. Only remember, delete or sync "
+                "on explicit request. No shell fallback.")
     if actor and result and result.get("status") in ("queued", "suggested"):
         activity.record_write(client.home, actor)
     if recall:
@@ -853,7 +864,7 @@ def prompt_hook(home, raw, source):
         prompt = event.get("prompt") or event.get("user_prompt") or ""
         if not isinstance(prompt, str) or not prompt.strip():
             return {}
-        context = turn(CloudMem(home), prompt, source, event.get("cwd", ""))["context"]
+        context = turn(CloudMem(home), prompt, source, event.get("cwd", ""), codex_event=event)["context"]
         if source == "Codex":
             from .codex_capture import begin
             begin(home, event, prompt)

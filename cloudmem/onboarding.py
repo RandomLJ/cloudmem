@@ -247,14 +247,20 @@ def _detect_extra_clients(root):
     return found
 
 
-def _codex_skill(home, *, legacy=False, continuation=True):
+def _codex_skill(home, *, legacy=False, continuation=True, suggest=True, turn_key=True):
     # 0.7 predates both client attribution and the CLI save example.
     return _skill_markdown(home, writable=True, artifact_directory=None, cli_only=True,
-                           codex=not legacy, legacy=legacy, continuation=continuation).encode()
+                           codex=not legacy, legacy=legacy, continuation=continuation,
+                           suggest=suggest and not legacy, turn_key=turn_key).encode()
 
 
 def _previous_codex_skills(home):
-    return (_codex_skill(home, legacy=True), _codex_skill(home, continuation=False))
+    return (
+        _codex_skill(home, legacy=True),
+        _codex_skill(home, turn_key=False),
+        _codex_skill(home, continuation=False, suggest=False),
+        _codex_skill(home, continuation=True, suggest=False),
+    )
 
 
 def _matches_file(path, content):
@@ -391,8 +397,11 @@ def disconnect(home, key, *, dry_run=False, profile=None):
             if fn(path, home, remove=True, preview=True, **kwargs)["status"] == "remove":
                 paths.append(str(path))
         if generated and (generated.exists() or generated.is_symlink()):
-            if key == CODEX and _matches_file(generated, _codex_skill(home, continuation=False)):
-                content = _codex_skill(home, continuation=False)
+            if key == CODEX:
+                for variant in _previous_codex_skills(home):
+                    if _matches_file(generated, variant):
+                        content = variant
+                        break
             _install_file(generated, content, True)
             paths.append(str(generated))
         if not dry_run:

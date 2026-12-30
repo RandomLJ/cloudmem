@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 1.2.1 - 2026-12-30
+
+- Codex can save a progress draft during eligible turns. Match the write to its session, turn and workspace so other sessions can still capture their own progress.
+- Check the entire final reply for opt-outs before extracting a fallback draft. Skip example sections, quotations and table headers while preserving work described alongside links or code.
+- Show capture counts and recent outcomes in the dashboard, `cloudmem activity` and `cloudmem doctor`. Reconnect a generated Codex skill with `cloudmem connect codex --yes` to enable turn matching.
+
 ## 1.2.0 - 2026-12-29
 
 - Name the task when resuming work. CloudMem looks for the task in current titles and notes in the selected project before spending the existing five-slot budget. Related conflicts stay visible.

@@ -13,6 +13,11 @@
 .client-actions .primary+button{font-size:12px;padding:5px;background:none;border-color:transparent;color:var(--muted)}
 #client-list summary{cursor:pointer;color:var(--green);padding:12px 0;font-weight:600}
 #client-list details{border-top:1px solid var(--line)}
+.capture-summary{font-size:12px;color:var(--muted)}
+.capture-summary.capture-warn{color:var(--danger);background:var(--warm);padding:4px 8px;border-radius:6px}
+.capture-history{border-top:none!important;margin-top:4px}
+.capture-history summary{padding:2px 0!important;font-size:12px;font-weight:500!important}
+.capture-history ul{margin:4px 0 0;padding-left:16px;font-size:12px;color:var(--muted);line-height:1.55}
 .quick-setup .quick-buttons{justify-content:flex-start;flex-wrap:wrap;gap:8px;margin:12px 0}
 .quick-setup small{color:var(--muted);line-height:1.6}
 @media(max-width:530px){

@@ -327,7 +327,7 @@ def _stdio_command(home, writable, artifact_directory, *, smart=False):
 
 
 def _skill_markdown(home: Path, *, writable: bool, artifact_directory: Path | None, cli_only=False,
-                    codex=False, legacy=False, continuation=True) -> str:
+                    codex=False, legacy=False, continuation=True, suggest=True, turn_key=True) -> str:
     if os.name == "nt":
         python, folder = (v.replace("'", "''") for v in (sys.executable, str(home)))
         cli = f"& '{python}' -m cloudmem --home '{folder}'"
@@ -364,6 +364,20 @@ def _skill_markdown(home: Path, *, writable: bool, artifact_directory: Path | No
             f"with `{cli} list --topic \"<project>\" --limit 5`. "
             "Check decisions and pending work against current files. Skip redundant lookups.\n"
         )
+    if codex and continuation and suggest and writable and cli_only and not legacy:
+        if turn_key:
+            workflow += (
+                "   - Only when the current CloudMem hook requests a progress draft, use its exact topic "
+                f"and turn key once: `{cli} memory-suggest --kind progress --topic \"<project>\" "
+                '--turn-key "<current key>" --title "<title>" --summary "<outcome and next step>"`. '
+                "Skip secrets, opt-outs, duplicates and routine chat. Never reuse a previous key.\n"
+            )
+        else:
+            workflow += (
+                "   - After completing meaningful work, a release, fix, or agreed decision, save one concise draft "
+                f'without waiting to be asked: `{cli} memory-suggest --kind progress --topic "<project>" '
+                '--title "<title>" --summary "<outcome and next step>"` (skip chat, secrets and opt-outs).\n'
+            )
     return (
         "---\n"
         "name: cloudmem\n"

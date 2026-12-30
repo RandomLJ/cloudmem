@@ -169,6 +169,10 @@ def _doctor(home, check_sync):
         return {**report, "status": "uninitialized", "next_argv": ["cloudmem", "--home", str(home), "setup"]}
     client = CloudMem(home)
     report.update(client.status(), status="ready", provider=normalize_config(read_json(home / "config.json"))["provider"])
+    from .activity import _load_activity
+    codex_capture_stats = _load_activity(home).get("codex", {}).get("capture")
+    if codex_capture_stats:
+        report["codex_capture"] = codex_capture_stats
     if check_sync:
         report["shared_store"] = client.inspect_shared_store()
     return report
@@ -313,7 +317,14 @@ def main():
     codex_hooks.add_argument("--yes", action="store_true", help="写入配置，默认只预览")
     codex_hooks.add_argument("--remove", action="store_true", help="移除匹配的 CloudMem 钩子")
     sub.add_parser("memory-turn", description="处理智能体的一轮输入（标准输入 JSON）")
-    sub.add_parser("memory-suggest", description="提出本机候选记忆（标准输入 JSON）")
+    memory_suggest = sub.add_parser("memory-suggest", description="提出本机候选记忆（标准输入 JSON 或命令行参数）")
+    memory_suggest.add_argument("--kind", choices=["decision", "preference", "lesson", "progress", "summary"])
+    memory_suggest.add_argument("--topic")
+    memory_suggest.add_argument("--title")
+    memory_suggest.add_argument("--summary")
+    memory_suggest.add_argument("--turn-key", help="Codex 当前轮次标识")
+    memory_suggest.add_argument("--source")
+    memory_suggest.add_argument("--attach", action="append", default=[])
     sub.add_parser("candidates", description="查看本机待审核的记忆")
     for action in ("approve", "discard"):
         sub.add_parser(action, description="确认或丢弃本机候选记忆").add_argument("id")
@@ -494,9 +505,7 @@ def main():
                                           remove=args.remove, preview=not args.yes)
         elif args.action == "codex-stop":
             from .codex_capture import stop
-            from .activity import record
             value = stop(args.home, _read_hook_event(sys.stdin.buffer))
-            record(args.home, "codex", "stop")
         elif args.action in ("claude-hook", "codex-hook"):
             from .memory import prompt_hook
             source = "Codex" if args.action == "codex-hook" else "Claude Code"
@@ -514,13 +523,40 @@ def main():
             elif args.action in ("approve", "discard"):
                 value = memory.review(client, args.id, args.action == "approve")
             else:
-                data = json.loads(_read_stdin_bytes("请传入 JSON"))
                 if args.action == "memory-turn":
+                    data = json.loads(_read_stdin_bytes("请传入 JSON"))
                     value = memory.turn(client, data["prompt"], data.get("source", "DSH"), data.get("cwd", ""))
                 else:
+                    from . import activity
+                    client_id = args.client_id or os.environ.get("CLOUDMEM_CLIENT")
+                    default_source = activity.NAMES.get(client_id, "DSH")
+                    flag_fields = (args.kind, args.topic, args.title, args.summary)
+                    if any(v is not None for v in flag_fields) or args.source is not None or args.attach:
+                        if not all(v is not None for v in flag_fields):
+                            raise ValueError("使用命令行参数时需同时提供 --kind、--topic、--title 和 --summary")
+                        data = {
+                            "kind": args.kind,
+                            "topic": args.topic,
+                            "title": args.title,
+                            "summary": args.summary,
+                            "source": args.source or default_source,
+                            "files": args.attach or None,
+                        }
+                    else:
+                        data = json.loads(_read_stdin_bytes("请传入 JSON"))
+                    source = data.get("source") or default_source
                     value = memory.suggest(client, data["kind"], data["topic"], data["title"],
-                                           data["summary"], source=data.get("source", "DSH"),
+                                           data["summary"], source=source,
                                            files=data.get("files"))
+                    if client_id == "codex":
+                        from . import codex_capture
+                        status = value.get("status")
+                        if status in ("queued", "suggested"):
+                            codex_capture.mark_agent_write(args.home, args.turn_key, data["topic"], data["kind"])
+                            activity.record_capture(args.home, "codex", "saved", "saved_agent", mark_write=True)
+                        elif status == "duplicate":
+                            codex_capture.mark_agent_write(args.home, args.turn_key, data["topic"], data["kind"])
+                            activity.record_capture(args.home, "codex", "duplicate", "duplicate")
         elif args.action == "dsh-uninstall":
             from .dsh_install import uninstall_patch
 

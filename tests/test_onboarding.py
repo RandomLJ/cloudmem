@@ -294,6 +294,17 @@ class ConnectOnboarding(unittest.TestCase):
         self.assertEqual(path.read_bytes(), previous)
         self.cli("connect", "codex", "--yes")
         self.assertIn('list --topic "<project>" --limit 5', path.read_text(encoding="utf-8"))
+        self.assertIn("memory-suggest --kind progress", path.read_text(encoding="utf-8"))
+
+        # Upgrading from the 1.2.0 skill (with continuation, without memory-suggest) also works cleanly.
+        v120 = agent_plugin._skill_markdown(
+            self.home, writable=True, artifact_directory=None, cli_only=True,
+            codex=True, continuation=True, suggest=False).encode()
+        path.write_bytes(v120)
+        self.assertTrue(_configured(self.root, self.home, "codex"))
+        self.assertEqual(self.cli("connect", "codex", "--dry-run")["clients"]["codex"]["action"], "upgrade")
+        self.cli("connect", "codex", "--yes")
+        self.assertIn("memory-suggest --kind progress", path.read_text(encoding="utf-8"))
 
     def test_preserves_custom_client_files_before_any_writes(self):
         for filename in (".cursor/rules/cloudmem.mdc", ".codex/skills/cloudmem/SKILL.md"):

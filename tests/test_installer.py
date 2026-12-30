@@ -1,4 +1,4 @@
-"""Focused offline tests for the CloudMem 1.2.0 installer."""
+"""Focused offline tests for the CloudMem 1.2.1 installer."""
 
 import contextlib
 import hashlib
@@ -47,7 +47,7 @@ class FakeResponse:
         return False
 
 
-def make_wheel(folder, version="1.2.0", filename=None):
+def make_wheel(folder, version="1.2.1", filename=None):
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
     name = filename or f"cloudmem-{version}-py3-none-any.whl"
@@ -86,18 +86,18 @@ def release_payload(**overrides):
 
 class InstallerConstantsTests(unittest.TestCase):
     def test_release_is_pinned_to_exact_github_asset(self):
-        self.assertEqual(installer.VERSION, "1.2.0")
+        self.assertEqual(installer.VERSION, "1.2.1")
         self.assertEqual(installer.REPO, "RandomLJ/cloudmem")
-        self.assertEqual(installer.TAG, "v1.2.0")
-        self.assertEqual(installer.WHEEL_NAME, "cloudmem-1.2.0-py3-none-any.whl")
+        self.assertEqual(installer.TAG, "v1.2.1")
+        self.assertEqual(installer.WHEEL_NAME, "cloudmem-1.2.1-py3-none-any.whl")
         self.assertEqual(
             installer.RELEASE_API_URL,
-            "https://api.github.com/repos/RandomLJ/cloudmem/releases/tags/v1.2.0",
+            "https://api.github.com/repos/RandomLJ/cloudmem/releases/tags/v1.2.1",
         )
         self.assertEqual(
             installer.DOWNLOAD_URL,
-            "https://github.com/RandomLJ/cloudmem/releases/download/v1.2.0/"
-            "cloudmem-1.2.0-py3-none-any.whl",
+            "https://github.com/RandomLJ/cloudmem/releases/download/v1.2.1/"
+            "cloudmem-1.2.1-py3-none-any.whl",
         )
         self.assertEqual(installer.DEFAULT_EXTRAS, ("mcp", "dsh"))
 
@@ -130,7 +130,7 @@ class ReleaseMetadataTests(unittest.TestCase):
             (release_payload(draft=True), "draft"),
         ]
         wrong_name = release_payload()
-        wrong_name["assets"][0]["name"] = "cloudmem-1.2.0-py3-none-any.whl.exe"
+        wrong_name["assets"][0]["name"] = "cloudmem-1.2.1-py3-none-any.whl.exe"
         cases.append((wrong_name, "asset"))
         wrong_url = release_payload()
         wrong_url["assets"][0]["browser_download_url"] = "http://example.test/wheel.whl"
@@ -215,7 +215,7 @@ class LocalWheelTests(unittest.TestCase):
     def test_rejects_wrong_version_bad_zip_and_missing_file(self):
         with tempfile.TemporaryDirectory() as folder:
             wrong = make_wheel(folder, version="2.0.0")
-            with self.assertRaisesRegex(installer.InstallerError, "1.2.0"):
+            with self.assertRaisesRegex(installer.InstallerError, "1.2.1"):
                 installer.inspect_local_wheel(wrong)
             bad = Path(folder) / "not-a-wheel.whl"
             bad.write_text("plain text", encoding="utf-8")
@@ -303,7 +303,7 @@ class OwnershipTests(unittest.TestCase):
 
     def test_marker_completeness_requires_requested_extras(self):
         marker = {"format": 1, "installer": "cloudmem-install",
-                  "cloudmem_version": "1.2.0", "status": "installed",
+                  "cloudmem_version": "1.2.1", "status": "installed",
                   "extras": ["mcp", "dsh"]}
         self.assertTrue(installer._marker_looks_complete(marker, ("mcp",)))
         self.assertTrue(installer._marker_looks_complete(marker, ()))
@@ -422,7 +422,7 @@ class InstallerFlowTests(unittest.TestCase):
                     with mock.patch.object(installer, "prepare_venv", side_effect=self._fake_prepare), \
                             mock.patch.object(installer, "install_wheel", side_effect=fake_install), \
                             mock.patch.object(installer, "verify_installation",
-                                              return_value=(True, {"version": "1.2.0"})), \
+                                              return_value=(True, {"version": "1.2.1"})), \
                             mock.patch.object(installer, "_terminal_is_interactive", return_value=False), \
                             mock.patch.object(installer.urllib.request, "urlopen",
                                               side_effect=AssertionError("local install must not use network")), \
@@ -437,7 +437,7 @@ class InstallerFlowTests(unittest.TestCase):
                     marker = json.loads((target / installer.MARKER_NAME).read_text(encoding="utf-8"))
                     self.assertEqual(marker["status"], "installed")
                     self.assertEqual(marker["installer"], installer.INSTALLER_ID)
-                    self.assertEqual(marker["cloudmem_version"], "1.2.0")
+                    self.assertEqual(marker["cloudmem_version"], "1.2.1")
                     self.assertEqual(marker["wheel_sha256"], digest)
                     self.assertEqual(marker["extras"], list(extras))
                     text = out.getvalue()
@@ -473,7 +473,7 @@ class InstallerFlowTests(unittest.TestCase):
             with mock.patch.object(installer, "prepare_venv", side_effect=self._fake_prepare), \
                     mock.patch.object(installer, "install_wheel", side_effect=fake_install), \
                     mock.patch.object(installer, "verify_installation",
-                                      return_value=(True, {"version": "1.2.0"})), \
+                                      return_value=(True, {"version": "1.2.1"})), \
                     mock.patch.object(installer, "_terminal_is_interactive", return_value=False), \
                     mock.patch.object(installer.urllib.request, "urlopen", side_effect=fake_urlopen), \
                     contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
@@ -515,7 +515,7 @@ class InstallerFlowTests(unittest.TestCase):
             marker = {
                 "format": installer.MARKER_FORMAT,
                 "installer": installer.INSTALLER_ID,
-                "cloudmem_version": "1.2.0",
+                "cloudmem_version": "1.2.1",
                 "status": "installed",
                 "extras": ["mcp", "dsh"],
                 "wheel_sha256": "a" * 64,
@@ -524,7 +524,7 @@ class InstallerFlowTests(unittest.TestCase):
             marker_path.write_text(json.dumps(marker, indent=2), encoding="utf-8")
             out, err = io.StringIO(), io.StringIO()
             with mock.patch.object(installer, "verify_installation",
-                                   return_value=(True, {"version": "1.2.0"})), \
+                                   return_value=(True, {"version": "1.2.1"})), \
                     mock.patch.object(installer, "_terminal_is_interactive", return_value=False), \
                     mock.patch.object(installer.urllib.request, "urlopen",
                                       side_effect=AssertionError("repeat must not need network")), \
@@ -539,7 +539,7 @@ class InstallerFlowTests(unittest.TestCase):
 
             out, err = io.StringIO(), io.StringIO()
             with mock.patch.object(installer, "verify_installation",
-                                   return_value=(True, {"version": "1.2.0"})), \
+                                   return_value=(True, {"version": "1.2.1"})), \
                     mock.patch.object(installer, "_terminal_is_interactive", return_value=False), \
                     mock.patch.object(installer.urllib.request, "urlopen",
                                       side_effect=AssertionError("repeat must not need network")), \
@@ -684,7 +684,7 @@ class DocumentationTests(unittest.TestCase):
             "| bash",
             "| sh",
             "| iex",
-            "curl -fsSL https://raw.githubusercontent.com/RandomLJ/cloudmem/v1.2.0/install.py |",
+            "curl -fsSL https://raw.githubusercontent.com/RandomLJ/cloudmem/v1.2.1/install.py |",
         ):
             with self.subTest(forbidden=forbidden):
                 self.assertNotIn(forbidden, docs)

@@ -200,6 +200,7 @@ def settings(server, data):
                       if note["source"] == "Codex" and note.get("kind")), default=None)
         return {"clients": [dict(row, detected=bool(found.get(row["id"]))) for row in report(home)],
                 "codex_capture": latest, "codex_stop": codex.get("last_stop"),
+                "codex_capture_stats": codex.get("capture"),
                 "codex_available": bool(cli), "paused": memory.policy(home)["mode"] == "manual"}
     if action == "codex-review":
         from .codex_setup import review_state

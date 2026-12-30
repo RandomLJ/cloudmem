@@ -56,6 +56,37 @@ async function checkCodex(generation, badge, hint, retry, attempts) {
   }
 }
 
+function captureReasonLabel(reason) {
+  const map = {
+    saved: ['自动提取已保存', 'Auto-captured'],
+    saved_fallback: ['保底草稿已保存', 'Fallback draft saved'],
+    saved_agent: ['助手主动保存', 'Saved by agent'],
+    duplicate: ['内容重复，已跳过', 'Duplicate skipped'],
+    agent_already_saved: ['本轮已由助手保存', 'Already saved by agent'],
+    no_ticket: ['未匹配到提问票据（请检查 Hook 配对）', 'No matching prompt ticket (check hook pairing)'],
+    expired_ticket: ['轮次票据已过期', 'Turn ticket expired'],
+    prompt_opt_out: ['提问包含免记录要求', 'Prompt opted out'],
+    prompt_secret: ['提问含疑似敏感凭证', 'Secret detected in prompt'],
+    prompt_quiet: ['简短问候或确认', 'Brief greeting or acknowledgement'],
+    prompt_recap: ['纯回顾或查询轮次', 'Recap or lookup turn'],
+    prompt_example: ['纯示例或模拟请求', 'Example or mock prompt'],
+    prompt_transcript: ['原始对话转录', 'Raw transcript'],
+    prompt_too_long: ['提问内容过长', 'Prompt too long'],
+    privacy_cmd: ['隐私控制指令', 'Privacy command'],
+    muted: ['自动记忆已静音', 'Auto memory muted'],
+    excluded_project: ['项目已排除自动记忆', 'Project excluded'],
+    policy_disabled: ['本库已暂停或关闭进展记忆', 'Progress capture disabled'],
+    ineligible: ['缺少目录或为子任务', 'Missing cwd or subagent'],
+    reply_secret: ['答复含疑似敏感凭证', 'Secret detected in reply'],
+    reply_opt_out: ['答复含免保存指令', 'Opt-out directive in reply'],
+    reply_transcript: ['答复为原始对话转录', 'Raw transcript in reply'],
+    no_work_signal: ['未识别到明确工作成果', 'No clear work outcome found'],
+    error: ['处理异常，已安全跳过', 'Processing error, safely skipped'],
+  };
+  const pair = map[reason];
+  return pair ? tr(pair[0], pair[1]) : String(reason || '');
+}
+
 async function refreshClients(watch = false) {
   const generation = ++clientGeneration;
   const list = $('client-list');
@@ -65,7 +96,7 @@ async function refreshClients(watch = false) {
       'Demo mode does not inspect or change your clients. Open a regular library to connect.')));
     return;
   }
-  const {clients, codex_available, codex_capture, codex_stop, paused} = await api('assistants');
+  const {clients, codex_available, codex_capture, codex_stop, codex_capture_stats, paused} = await api('assistants');
   if (generation !== clientGeneration) return;
   const more = element('details');
   more.append(element('summary', tr('其他助手', 'Other assistants')));
@@ -118,6 +149,31 @@ async function refreshClients(watch = false) {
     if (c.last_write) activity.push(tr('写入 ', 'Wrote ') + date(c.last_write));
     if (c.configured || activity.length) body.append(element('p', activity.join(' · ') ||
       tr('尚未观察到读写。', 'No observed reads or writes.')));
+    const capture = c.detail?.capture || (c.id === 'codex' ? codex_capture_stats : null);
+    if (capture && capture.processed) {
+      const parts = [
+        tr('近期处理 ', 'Processed ') + capture.processed + tr(' 轮', ' turns'),
+        tr('写入 ', 'Saved ') + (capture.saved || 0),
+        tr('跳过 ', 'Skipped ') + (capture.skipped || 0),
+      ];
+      if (capture.duplicate) parts.push(tr('重复 ', 'Duplicate ') + capture.duplicate);
+      const warnReasons = new Set(['no_ticket', 'expired_ticket', 'error', 'no_work_signal']);
+      const isWarn = capture.last_outcome === 'skipped' && warnReasons.has(capture.last_reason);
+      const summaryLine = element('p', parts.join(' · ') + (capture.last_reason
+        ? ' · ' + tr('最近：', 'Last: ') + captureReasonLabel(capture.last_reason) : ''),
+        'capture-summary' + (isWarn ? ' capture-warn' : ''));
+      body.append(summaryLine);
+      if (Array.isArray(capture.recent) && capture.recent.length > 1) {
+        const hist = element('details', '', 'capture-history');
+        hist.append(element('summary', tr('查看最近 ', 'Recent ') + capture.recent.length + tr(' 轮记录', ' turns')));
+        const ul = element('ul');
+        for (const item of capture.recent) {
+          ul.append(element('li', date(item.at) + ' · ' + captureReasonLabel(item.reason)));
+        }
+        hist.append(ul);
+        body.append(hist);
+      }
+    }
     row.append(body);
     if (!shared) {
       const btn = button(c.configured ? tr('解除接入', 'Disconnect') :

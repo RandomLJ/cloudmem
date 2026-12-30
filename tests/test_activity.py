@@ -88,6 +88,14 @@ class ActivityTests(unittest.TestCase):
         for client_id in activity.CLIENT_IDS:
             self.assertIsNone(self.row(report, client_id)["last_write"])
 
+        self.assertTrue(activity.record_capture(self.home, "codex", "saved", "saved_fallback",
+                                                mark_stop=True, mark_write=True))
+        self.assertFalse(activity.record_capture(self.home, "codex", "skipped", "arbitrary-prompt-text"))
+        codex_row = self.row(activity.report(self.home), "codex")
+        self.assertEqual(codex_row["detail"]["capture"]["saved"], 1)
+        self.assertEqual(codex_row["detail"]["capture"]["last_reason"], "saved_fallback")
+        self.assertNotIn("arbitrary-prompt-text", (self.home / activity.ACTIVITY_FILE).read_text(encoding="utf-8"))
+
         with patch.object(activity, "atomic_write", side_effect=PermissionError("denied")):
             self.assertFalse(activity.record_read(self.home, "dsh"))
 
